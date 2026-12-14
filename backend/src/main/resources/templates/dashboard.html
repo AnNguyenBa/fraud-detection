@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Fraud Detection</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+
+        header {
+            padding: 20px 40px;
+            background: #1e3a8a;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        main {
+            max-width: 1000px;
+            margin: 40px auto;
+            padding: 30px;
+            background: white;
+            border-radius: 12px;
+        }
+
+        .info {
+            padding: 20px;
+            margin-top: 20px;
+            background: #eff6ff;
+            border-radius: 8px;
+        }
+
+        button {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 6px;
+            background: #dc2626;
+            color: white;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h2>Fraud Detection System</h2>
+
+    <form th:action="@{/logout}" method="post">
+        <input type="hidden"
+               th:name="${_csrf.parameterName}"
+               th:value="${_csrf.token}">
+        <button type="submit">Đăng xuất</button>
+    </form>
+</header>
+
+<main>
+    <h2>Dashboard</h2>
+
+    <p>Đăng nhập thành công vào hệ thống.</p>
+
+    <div class="info">
+        <p>
+            <strong>Tên đăng nhập:</strong>
+            <span th:text="${username}"></span>
+        </p>
+
+        <p>
+            <strong>Quyền truy cập:</strong>
+            <span th:text="${roles}"></span>
+        </p>
+
+        <p>
+            <strong>Trạng thái:</strong>
+            Đã xác thực
+        </p>
+    </div>
+</main>
+
+</body>
+</html>

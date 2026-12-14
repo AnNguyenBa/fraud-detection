@@ -1,35 +1,47 @@
 package com.fraud.detection.backend.controller;
 
-import com.fraud.detection.backend.model.dto.request.LoginRequest;
-import com.fraud.detection.backend.model.dto.response.AuthResponse;
-import com.fraud.detection.backend.model.dto.response.UserInfoResponse;
-import com.fraud.detection.backend.security.UserPrincipal;
-import com.fraud.detection.backend.service.AuthService;
-import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
 
-@RestController
-@RequestMapping("/api/auth")
-@RequiredArgsConstructor
+import java.util.Map;
+
+@Controller
 public class AuthController {
 
-    private final AuthService authService;
-
-    @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    @GetMapping("/login")
+    public String login() {
+        return "login";
     }
 
-    @GetMapping("/me")
-    public UserInfoResponse getCurrentUser(
-            @AuthenticationPrincipal UserPrincipal user
-    ) {
-        return new UserInfoResponse(
-                user.getId(),
-                user.getUsername(),
-                user.getRole()
+    @GetMapping({"/", "/dashboard"})
+    public String dashboard(Authentication authentication, Model model) {
+
+        model.addAttribute("username", authentication.getName());
+
+        model.addAttribute(
+                "roles",
+                authentication.getAuthorities()
+                        .stream()
+                        .map(authority -> authority.getAuthority())
+                        .toList()
+        );
+
+        return "dashboard";
+    }
+
+    @GetMapping("/api/auth/me")
+    @ResponseBody
+    public Map<String, Object> me(Authentication authentication) {
+
+        return Map.of(
+                "username", authentication.getName(),
+                "roles", authentication.getAuthorities()
+                        .stream()
+                        .map(authority -> authority.getAuthority())
+                        .toList()
         );
     }
 }

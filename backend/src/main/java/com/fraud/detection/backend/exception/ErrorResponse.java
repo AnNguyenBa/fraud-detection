@@ -1,4 +1,12 @@
 package com.fraud.detection.backend.exception;
 
-public class ErrorResponse {
+import java.time.Instant;
+
+public record ErrorResponse(
+        Instant timestamp,
+        int status,
+        String error,
+        String message,
+        String path
+) {
 }

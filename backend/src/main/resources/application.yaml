@@ -2,9 +2,9 @@ spring:
   application:
     name: backend
   datasource:
-    url: jdbc:oracle:thin:@localhost:1521/XEPDB1
-    username: fraud_dev
-    password: fraud_dev
+    url: ${ORACLE_URL:jdbc:oracle:thin:@localhost:1521/XEPDB1}
+    username: ${ORACLE_USERNAME}
+    password: ${ORACLE_PASSWORD}
     driver-class-name: oracle.jdbc.OracleDriver
   jpa:
     hibernate:
@@ -19,7 +19,23 @@ spring:
 server:
   port: 8080
 
-app:
-  jwt:
-    secret: ${JWT_SECRET}
-    expiration: 86400000
+ml-service:
+  base-url: ${ML_SERVICE_URL:http://127.0.0.1:8000}
+  api-key: ${ML_API_KEY}
+  connect-timeout: ${ML_CONNECT_TIMEOUT:5000}
+  read-timeout: ${ML_READ_TIMEOUT:30000}
+
+oracle-import:
+  enabled: ${ORACLE_IMPORT_ENABLED:false}
+  poll-interval: ${ORACLE_IMPORT_POLL_INTERVAL:30000}
+  batch-size: ${ORACLE_IMPORT_BATCH_SIZE:100}
+  source-system: "${ORACLE_IMPORT_SOURCE_SYSTEM:}"
+  max-pages-per-poll: ${ORACLE_IMPORT_MAX_PAGES_PER_POLL:10}
+
+oracle-source-csv-import:
+  file-path: ${ORACLE_SOURCE_CSV_FILE_PATH:data/creditcard.csv}
+  batch-size: ${ORACLE_SOURCE_CSV_BATCH_SIZE:1000}
+
+logging:
+  level:
+    org.springframework.security: WARN

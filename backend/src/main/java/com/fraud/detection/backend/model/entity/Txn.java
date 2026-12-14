@@ -10,7 +10,15 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "TXN")
+@Table(
+        name = "TXN",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "UQ_TXN_SOURCE_IDENTITY",
+                        columnNames = {"SOURCE_SYSTEM", "SOURCE_TRANSACTION_ID"}
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -28,8 +36,14 @@ public class Txn {
     @Column(name = "SOURCE", length = 10, nullable = false)
     private String source;
 
+    @Column(name = "SOURCE_SYSTEM", length = 100)
+    private String sourceSystem;
+
+    @Column(name = "SOURCE_TRANSACTION_ID", length = 256)
+    private String sourceTransactionId;
+
     @Column(name = "TIME_SEC", nullable = false)
-    private Long timeSec;
+    private BigDecimal timeSec;
 
     @Column(name = "AMOUNT", precision = 14, scale = 2, nullable = false)
     private BigDecimal amount;
