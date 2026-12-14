@@ -1,0 +1,58 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">QUẢN LÝ RỦI RO</span>
+    <h1>Tổng quan giám sát</h1>
+    <p>Theo dõi hoạt động giám sát gian lận và trạng thái dịch vụ chấm điểm.</p>
+  </div>
+  <a class="button button-primary" routerLink="/scoring"><span>＋</span> Chấm điểm giao dịch</a>
+</section>
+
+<section class="metrics-grid" aria-label="Thống kê bảng điều khiển">
+  @for (metric of metricCards; track metric.label) {
+  <article class="panel metric-card">
+    <div class="metric-head"><span>{{ metric.label }}</span><span class="metric-mark">—</span></div>
+    <strong class="metric-value">—</strong>
+    <small>{{ metric.hint }} · API hiện không khả dụng</small>
+  </article>
+  }
+</section>
+
+<section class="dashboard-grid">
+  <article class="panel unavailable-panel">
+    <div class="panel-title">
+      <div><span class="eyebrow">PHÂN TÍCH</span>
+        <h2>Hoạt động giao dịch</h2>
+      </div>
+      <span class="status-badge">Chưa kết nối</span>
+    </div>
+    <div class="empty-chart">
+      <div class="chart-outline" aria-hidden="true"><span>—</span></div>
+      <strong>Chưa có API cung cấp dữ liệu bảng điều khiển</strong>
+      <p>Máy chủ hiện chưa có API thống kê. Các chỉ số và biểu đồ được để trống, không thay bằng dữ liệu mẫu.</p>
+    </div>
+  </article>
+
+  <article class="panel recent-panel">
+    <div class="panel-title">
+      <div><span class="eyebrow">HÀNG ĐỢI RÀ SOÁT</span>
+        <h2>Giao dịch đáng ngờ gần đây</h2>
+      </div>
+    </div>
+    <div class="empty-list">
+      <span class="empty-icon" aria-hidden="true">⌕</span>
+      <strong>Chưa có dữ liệu hoạt động</strong>
+      <p>Máy chủ chưa cung cấp API cho giao dịch đã lưu hoặc hoạt động đáng ngờ.</p>
+      <a routerLink="/transactions">Xem trạng thái dữ liệu giao dịch <span>→</span></a>
+    </div>
+  </article>
+</section>
+
+<section class="backend-note">
+  <span class="note-icon" aria-hidden="true">i</span>
+  <div>
+    <strong>Máy chủ hiện chưa cung cấp số liệu cho bảng điều khiển.</strong>
+    <p>Để hiển thị tổng số, tỷ lệ phát hiện, biểu đồ theo thời gian, phân bố xác suất và cảnh báo gần đây, cần bổ sung
+      API thống kê có phân quyền. Không sử dụng dữ liệu giả.</p>
+  </div>
+  <span class="note-status">YÊU CẦU BACKEND</span>
+</section>

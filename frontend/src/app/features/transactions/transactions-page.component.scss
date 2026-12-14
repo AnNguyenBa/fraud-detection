@@ -1,0 +1,94 @@
+.empty-state {
+    display: flex;
+    min-height: 440px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+}
+
+.empty-mark {
+    display: grid;
+    width: 58px;
+    height: 58px;
+    margin-bottom: 1.1rem;
+    place-items: center;
+    border: 1px solid #e1e9f1;
+    border-radius: 15px;
+    background: #f7f9fb;
+    color: #6d88a3;
+}
+
+.empty-mark svg {
+    width: 34px;
+}
+
+.empty-state .eyebrow {
+    font-size: .63rem;
+}
+
+.empty-state h2 {
+    margin: .55rem 0 .4rem;
+    font-family: Manrope, sans-serif;
+    font-size: 1.35rem;
+}
+
+.empty-state>p {
+    max-width: 580px;
+    margin-bottom: 1.2rem;
+    color: var(--ink-600);
+    font-size: .82rem;
+    line-height: 1.65;
+}
+
+.requirements {
+    display: grid;
+    width: min(100%, 580px);
+    grid-template-columns: 1fr 1fr;
+    gap: .7rem;
+    text-align: left;
+}
+
+.requirements>div {
+    display: flex;
+    gap: .65rem;
+    padding: .8rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fbfcfd;
+}
+
+.requirements>div>span:first-child {
+    color: #7993ad;
+    font-size: .64rem;
+    font-weight: 700;
+}
+
+.requirements strong,
+.requirements small {
+    display: block;
+}
+
+.requirements strong {
+    font-size: .76rem;
+}
+
+.requirements small {
+    margin-top: .25rem;
+    color: #7e8c99;
+    font-size: .68rem;
+    line-height: 1.45;
+}
+
+.empty-foot {
+    margin-top: 1.2rem;
+    color: #8997a5;
+    font-size: .69rem;
+}
+
+@media (max-width: 600px) {
+    .requirements {
+        grid-template-columns: 1fr;
+    }
+}

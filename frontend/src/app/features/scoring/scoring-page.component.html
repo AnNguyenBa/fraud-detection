@@ -1,0 +1,86 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">VẬN HÀNH MÔ HÌNH</span>
+    <h1>Phát hiện gian lận</h1>
+    <p>Gửi thông tin giao dịch đến API phía máy chủ để mô hình phân tích.</p>
+  </div>
+  <div class="api-chip"><span></span>SPRING API · XÁC THỰC PHIÊN</div>
+</section>
+
+<section class="scoring-notice">
+  <span class="notice-symbol" aria-hidden="true">i</span>
+  <p><strong>Kết quả mô hình chỉ mang tính tham khảo, không phải kết luận gian lận.</strong> Xác suất gian lận và điểm
+    bất thường được hiển thị theo phản hồi từ máy chủ. V1–V28 cần dùng cùng thang đo với dữ liệu huấn luyện của mô hình.
+  </p>
+</section>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <div class="form-toolbar">
+    <div><strong>Lô giao dịch</strong><span>Tối đa 1.000 giao dịch mỗi yêu cầu</span></div>
+    <button class="button button-secondary add-button" type="button" (click)="addTransaction()"
+      [disabled]="transactions.length >= 1000">
+      <span>＋</span> Thêm giao dịch
+    </button>
+  </div>
+
+  <div formArrayName="transactions" class="transaction-list">
+    @for (transaction of transactions.controls; track $index; let index = $index) {
+    <article class="panel transaction-card" [formGroupName]="index">
+      <div class="transaction-card-head">
+        <div class="transaction-title"><span class="transaction-number">{{ (index + 1).toString().padStart(2, '0')
+            }}</span>
+          <div>
+            <h2>Giao dịch {{ index + 1 }}</h2><small>Các trường bắt buộc được kiểm tra khi gửi</small>
+          </div>
+        </div>
+        @if (transactions.length > 1) {
+        <button type="button" class="remove-button" (click)="removeTransaction(index)"
+          aria-label="Xóa giao dịch">Xóa</button>
+        }
+      </div>
+
+      <div class="basic-fields">
+        <label>
+          <span class="field-label">Thời gian giao dịch <span>(giây)</span></span>
+          <input class="field-control" type="number" step="any" min="0" formControlName="time"
+            placeholder="Ví dụ: 1000" />
+        </label>
+        <label>
+          <span class="field-label">Số tiền giao dịch</span>
+          <input class="field-control" type="number" step="any" min="0" formControlName="amount"
+            placeholder="Nhập số tiền" />
+        </label>
+      </div>
+
+      <details class="feature-fields">
+        <summary><span>Đặc trưng mô hình</span><strong>V1–V28</strong><span class="summary-help">Nhập đủ 28 đặc trưng
+            dạng số</span></summary>
+        <div class="feature-grid">
+          @for (feature of featureKeys; track feature) {
+          <label>
+            <span class="field-label">{{ feature.toUpperCase() }}</span>
+            <input class="field-control" type="number" step="any" [formControlName]="feature"
+              [attr.aria-label]="feature.toUpperCase()" />
+          </label>
+          }
+        </div>
+      </details>
+    </article>
+    }
+  </div>
+
+  @if (errorMessage()) {
+  <div class="alert form-alert" role="alert">{{ errorMessage() }}</div>
+  }
+
+  <div class="submit-row">
+    <span class="submit-note">Dữ liệu chỉ được gửi đến Spring Boot; máy chủ sẽ gọi dịch vụ ML nội bộ.</span>
+    <button class="button button-primary submit-button" type="submit" [disabled]="loading()">
+      @if (loading()) {
+      <span class="spinner" aria-hidden="true"></span><span>Đang chấm điểm…</span>
+      } @else {
+      <span>Chấm điểm giao dịch</span><span aria-hidden="true">→</span>
+      }
+    </button>
+  </div>
+</form>

@@ -1,0 +1,31 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">KẾT QUẢ MÔ HÌNH</span>
+    <h1>Kết quả chấm điểm</h1>
+    <p>Xem điểm số mô hình và dữ liệu giao dịch đã gửi trong lô này.</p>
+  </div>
+  <a class="button button-primary" routerLink="/scoring"><span>＋</span> Yêu cầu chấm điểm mới</a>
+</section>
+
+@if (resultStore.results().length) {
+<div class="result-summary">
+  <span class="result-summary-mark" aria-hidden="true">✓</span>
+  <div><strong>Đã chấm điểm</strong><span>Mô hình trên máy chủ đã trả kết quả cho {{ resultStore.results().length }}
+      giao dịch.</span></div>
+</div>
+<section class="result-list">
+  @for (item of resultStore.results(); track $index; let index = $index) {
+  <app-score-visualization [item]="item" [index]="index" />
+  }
+</section>
+<p class="interpretation-note">Đây chỉ là kết quả mô hình. Xác suất gian lận hoặc điểm bất thường cao không xác nhận
+  giao dịch là gian lận. Các yếu tố hàng đầu thể hiện mức độ quan trọng toàn cục, không giải thích riêng cho từng giao
+  dịch.</p>
+} @else {
+<section class="panel no-results">
+  <span class="no-results-icon" aria-hidden="true">⌁</span>
+  <h2>Chưa có kết quả chấm điểm trong phiên này</h2>
+  <p>Kết quả chỉ được giữ trong bộ nhớ của phiên trình duyệt hiện tại; API chấm điểm chưa lưu dữ liệu.</p>
+  <a class="button button-primary" routerLink="/scoring">Gửi giao dịch để chấm điểm</a>
+</section>
+}

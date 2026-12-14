@@ -1,0 +1,264 @@
+.login-page {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: minmax(340px, .92fr) 1.08fr;
+  background: #fff;
+}
+
+.brand-panel {
+  position: relative;
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 2.8rem 3.3rem;
+  background: var(--navy-950);
+  color: white;
+}
+
+.brand-lockup {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+}
+
+.brand-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: 12px;
+  color: #a8c9ec;
+}
+
+.brand-mark svg {
+  width: 28px;
+  height: 28px;
+}
+
+.brand-lockup strong,
+.brand-lockup small {
+  display: block;
+}
+
+.brand-lockup strong {
+  font-family: Manrope, sans-serif;
+  font-size: 1.08rem;
+}
+
+.brand-lockup small {
+  margin-top: .12rem;
+  color: #879bb2;
+  font-size: .59rem;
+  font-weight: 700;
+  letter-spacing: .15em;
+}
+
+.brand-message {
+  position: relative;
+  z-index: 1;
+  max-width: 470px;
+  margin: auto 0;
+  padding: 4rem 0 5rem;
+}
+
+.brand-message .eyebrow {
+  color: #8eb6e2;
+}
+
+.brand-message h1 {
+  margin: 1rem 0 1.1rem;
+  font-family: Manrope, sans-serif;
+  font-size: clamp(2.4rem, 4vw, 3.65rem);
+  letter-spacing: -.055em;
+  line-height: 1.12;
+}
+
+.brand-message p {
+  max-width: 390px;
+  margin: 0;
+  color: #afbdcc;
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
+.panel-foot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  color: #9eafc0;
+  font-size: .75rem;
+}
+
+.security-seal {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border: 1px solid rgba(111, 190, 154, .4);
+  border-radius: 50%;
+  color: #79c7a2;
+  font-size: .75rem;
+}
+
+.decorative-grid {
+  position: absolute;
+  right: -155px;
+  bottom: 10%;
+  width: 420px;
+  height: 420px;
+  border: 1px solid rgba(145, 178, 212, .12);
+  border-radius: 50%;
+  box-shadow: 0 0 0 52px rgba(145, 178, 212, .035), 0 0 0 104px rgba(145, 178, 212, .025), 0 0 0 156px rgba(145, 178, 212, .018);
+}
+
+.form-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem 2rem;
+}
+
+.login-card {
+  width: min(100%, 410px);
+}
+
+.login-card h2 {
+  margin: .55rem 0 .45rem;
+  font-family: Manrope, sans-serif;
+  font-size: 1.75rem;
+  letter-spacing: -.045em;
+}
+
+.intro {
+  margin-bottom: 2rem;
+  color: var(--ink-600);
+  font-size: .91rem;
+}
+
+.form-field {
+  margin-bottom: 1.15rem;
+}
+
+.password-control {
+  position: relative;
+}
+
+.password-control .field-control {
+  padding-right: 4.3rem;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 0;
+  right: .55rem;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--blue-700);
+  font-size: .76rem;
+  font-weight: 700;
+}
+
+.validation {
+  display: block;
+  margin-top: .35rem;
+  color: var(--red);
+}
+
+.submit-button {
+  width: 100%;
+  margin-top: .7rem;
+}
+
+.submit-button span:last-child {
+  margin-left: auto;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, .4);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+
+.login-foot {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin-top: 1.6rem;
+  color: #8492a1;
+  font-size: .73rem;
+}
+
+.lock-icon {
+  color: var(--blue-700);
+  font-size: 1rem;
+}
+
+.form-panel footer {
+  margin-top: auto;
+  padding-top: 3rem;
+  color: #9aa5b1;
+  font-size: .7rem;
+}
+
+.form-panel footer span {
+  padding: 0 .35rem;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 760px) {
+  .login-page {
+    grid-template-columns: 1fr;
+  }
+
+  .brand-panel {
+    min-height: auto;
+    padding: 1.5rem 1.4rem;
+  }
+
+  .brand-message {
+    margin: 2.5rem 0 2rem;
+    padding: 0;
+  }
+
+  .brand-message h1 {
+    max-width: 420px;
+    font-size: 2.35rem;
+  }
+
+  .brand-message p {
+    font-size: .9rem;
+  }
+
+  .panel-foot {
+    margin-top: 1.7rem;
+  }
+
+  .decorative-grid {
+    right: -260px;
+    bottom: -180px;
+  }
+
+  .form-panel {
+    padding: 2.3rem 1.4rem;
+  }
+
+  .form-panel footer {
+    margin-top: 2.5rem;
+  }
+}

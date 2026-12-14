@@ -1,0 +1,229 @@
+.metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .9rem;
+    margin-bottom: 1rem;
+}
+
+.metric-card {
+    min-height: 137px;
+    padding: 1.1rem 1.15rem;
+}
+
+.metric-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    color: #5f7184;
+    font-size: .74rem;
+    font-weight: 600;
+}
+
+.metric-mark {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    border-radius: 7px;
+    background: #f0f4f8;
+    color: #8696a6;
+    font-size: 1.1rem;
+}
+
+.metric-value {
+    display: block;
+    margin: .65rem 0 .3rem;
+    color: #748394;
+    font-family: Manrope, sans-serif;
+    font-size: 1.65rem;
+    font-weight: 700;
+}
+
+.metric-card small {
+    color: #9aa6b2;
+    font-size: .67rem;
+}
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr);
+    gap: 1rem;
+}
+
+.unavailable-panel,
+.recent-panel {
+    min-height: 323px;
+    padding: 1.25rem;
+}
+
+.panel-title {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.panel-title h2 {
+    margin: .35rem 0 0;
+    font-family: Manrope, sans-serif;
+    font-size: 1.05rem;
+}
+
+.panel-title .eyebrow {
+    font-size: .61rem;
+}
+
+.status-badge {
+    padding: .33rem .55rem;
+    border: 1px solid #e6ebf0;
+    border-radius: 5px;
+    background: #f7f9fb;
+    color: #7e8d9c;
+    font-size: .65rem;
+    font-weight: 700;
+}
+
+.empty-chart {
+    display: flex;
+    height: 230px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.empty-chart strong,
+.empty-list strong {
+    margin-top: .8rem;
+    color: #475b70;
+    font-size: .85rem;
+}
+
+.empty-chart p,
+.empty-list p {
+    max-width: 430px;
+    margin: .4rem 0 0;
+    color: #8795a3;
+    font-size: .75rem;
+    line-height: 1.6;
+}
+
+.chart-outline {
+    display: grid;
+    width: 180px;
+    height: 62px;
+    place-items: center;
+    border: 1px dashed #dfe6ed;
+    border-radius: 5px;
+    background: repeating-linear-gradient(to bottom, #fff 0, #fff 19px, #f1f4f7 20px);
+    color: #a7b2bd;
+}
+
+.empty-list {
+    display: flex;
+    min-height: 232px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.empty-icon {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border: 1px solid #e6ecf2;
+    border-radius: 50%;
+    color: #8a9aab;
+    font-size: 1.5rem;
+}
+
+.empty-list a {
+    margin-top: .85rem;
+    color: var(--blue-700);
+    font-size: .73rem;
+    font-weight: 700;
+}
+
+.empty-list a span {
+    padding-left: .2rem;
+}
+
+.backend-note {
+    display: flex;
+    align-items: flex-start;
+    gap: .75rem;
+    margin-top: 1rem;
+    padding: .95rem 1rem;
+    border: 1px solid #dfe9f3;
+    border-radius: 9px;
+    background: #f6f9fc;
+}
+
+.note-icon {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    place-items: center;
+    border-radius: 50%;
+    background: #e3edf7;
+    color: #3d6c9d;
+    font-size: .75rem;
+    font-weight: 700;
+}
+
+.backend-note strong {
+    color: #314d68;
+    font-size: .77rem;
+}
+
+.backend-note p {
+    margin: .25rem 0 0;
+    color: #74869a;
+    font-size: .7rem;
+    line-height: 1.55;
+}
+
+.note-status {
+    margin-left: auto;
+    padding-top: .12rem;
+    color: #8a99a8;
+    font-size: .58rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    white-space: nowrap;
+}
+
+@media (max-width: 1050px) {
+    .metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 760px) {
+    .dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 520px) {
+    .metrics-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: .6rem;
+    }
+
+    .metric-card {
+        padding: .85rem;
+    }
+
+    .metric-head {
+        font-size: .67rem;
+    }
+
+    .note-status {
+        display: none;
+    }
+}

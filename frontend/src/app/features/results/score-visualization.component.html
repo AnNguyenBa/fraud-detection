@@ -1,0 +1,56 @@
+<article class="panel result-card">
+  <div class="result-card-head">
+    <div class="result-title"><span class="result-index">{{ (index + 1).toString().padStart(2, '0') }}</span>
+      <div>
+        <h2>Giao dịch {{ index + 1 }}</h2><span>Phiên bản mô hình · {{ item.result.model_version || 'Chưa có thông tin'
+          }}</span>
+      </div>
+    </div>
+    <span class="output-label">ĐẦU RA MÔ HÌNH</span>
+  </div>
+
+  <div class="result-grid">
+    <section class="score-panel">
+      <div class="score-visual">
+        <canvas #probabilityChart aria-label="Biểu đồ xác suất gian lận"></canvas>
+        <strong>{{ formatNumber(item.result.fraud_probability) }}<small>%</small></strong>
+      </div>
+      <div class="score-copy"><strong>Xác suất gian lận</strong><span>Ước tính của mô hình</span></div>
+    </section>
+    <section class="score-panel">
+      <div class="score-visual">
+        <canvas #anomalyChart aria-label="Biểu đồ điểm bất thường"></canvas>
+        <strong>{{ formatNumber(item.result.anomaly_score) }}<small>/100</small></strong>
+      </div>
+      <div class="score-copy"><strong>Điểm bất thường</strong><span>Điểm số tương đối từ Isolation Forest</span></div>
+    </section>
+    <section class="feature-panel">
+      <div class="feature-head">
+        <div><strong>Các yếu tố ảnh hưởng chính</strong><span>Mức độ quan trọng toàn cục của Random Forest</span></div>
+      </div>
+      @if (item.result.top_features.length) {
+      <div class="feature-chart"><canvas #featuresChart
+          aria-label="Biểu đồ mức độ quan trọng toàn cục của đặc trưng"></canvas></div>
+      } @else {
+      <p class="no-feature-data">Máy chủ không trả về dữ liệu mức độ quan trọng của đặc trưng.</p>
+      }
+    </section>
+  </div>
+
+  <div class="transaction-facts">
+    <div><span>Thời gian giao dịch</span><strong>{{ formatNumber(item.input.time) }} giây</strong></div>
+    <div><span>Số tiền</span><strong>{{ formatNumber(item.input.amount) }}</strong></div>
+    <div><span>Kết luận</span><strong class="no-decision">Mô hình không đưa ra kết luận</strong></div>
+  </div>
+
+  <details class="input-details">
+    <summary>Xem dữ liệu đầu vào <span>V1–V28</span></summary>
+    <div class="input-grid">
+      @for (entry of featureEntries(); track entry[0]) {
+      <div><span>{{ entry[0].toUpperCase() }}</span><strong>{{ formatNumber(entry[1]) }}</strong></div>
+      }
+    </div>
+  </details>
+  <p class="feature-disclaimer">Mức độ quan trọng của đặc trưng áp dụng trên toàn mô hình, không giải thích riêng cho
+    giao dịch này.</p>
+</article>

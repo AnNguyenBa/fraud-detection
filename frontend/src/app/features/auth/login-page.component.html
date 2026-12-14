@@ -1,0 +1,84 @@
+<main class="login-page">
+  <section class="brand-panel">
+    <div class="brand-lockup">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none">
+          <path d="M16 3 27 7v8c0 7.2-4.8 12.1-11 14-6.2-1.9-11-6.8-11-14V7l11-4Z" stroke="currentColor" stroke-width="2" />
+          <path d="m10.5 16 3.5 3.5 7.5-8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
+      <span><strong>Sentinel</strong><small>GIÁM SÁT GIAN LẬN</small></span>
+    </div>
+    <div class="brand-message">
+      <span class="eyebrow">GIÁM SÁT RỦI RO TÀI CHÍNH</span>
+      <h1>Minh bạch trong từng giao dịch.</h1>
+      <p>Không gian làm việc an toàn để rà soát điểm số mô hình và bảo vệ hoạt động tài chính.</p>
+    </div>
+    <div class="panel-foot">
+      <span class="security-seal" aria-hidden="true">✓</span>
+      <span>Được bảo vệ bằng cơ chế xác thực phiên Spring Security</span>
+    </div>
+    <div class="decorative-grid" aria-hidden="true"></div>
+  </section>
+
+  <section class="form-panel">
+    <div class="login-card">
+      <span class="eyebrow">CHÀO MỪNG TRỞ LẠI</span>
+      <h2>Đăng nhập vào hệ thống</h2>
+      <p class="intro">Nhập thông tin tài khoản để tiếp tục.</p>
+
+      @if (errorMessage()) {
+        <div class="alert" role="alert">{{ errorMessage() }}</div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div class="form-field">
+          <label class="field-label" for="username">Tên đăng nhập</label>
+          <input
+            id="username"
+            class="field-control"
+            [class.invalid]="form.controls.username.touched && form.controls.username.invalid"
+            type="text"
+            formControlName="username"
+            autocomplete="username"
+            placeholder="Nhập tên đăng nhập"
+          />
+          @if (form.controls.username.touched && form.controls.username.hasError('required')) {
+            <small class="validation">Vui lòng nhập tên đăng nhập.</small>
+          }
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="password">Mật khẩu</label>
+          <div class="password-control">
+            <input
+              id="password"
+              class="field-control"
+              [class.invalid]="form.controls.password.touched && form.controls.password.invalid"
+              [type]="showPassword() ? 'text' : 'password'"
+              formControlName="password"
+              autocomplete="current-password"
+              placeholder="Nhập mật khẩu"
+            />
+            <button type="button" class="password-toggle" (click)="togglePassword()">
+              {{ showPassword() ? 'Ẩn' : 'Hiện' }}
+            </button>
+          </div>
+          @if (form.controls.password.touched && form.controls.password.hasError('required')) {
+            <small class="validation">Vui lòng nhập mật khẩu.</small>
+          }
+        </div>
+
+        <button class="button button-primary submit-button" type="submit" [disabled]="loading()">
+          @if (loading()) {
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Đang xác thực…</span>
+          } @else {
+            <span>Đăng nhập</span><span aria-hidden="true">→</span>
+          }
+        </button>
+      </form>
+    </div>
+    <footer>Sentinel · Giám sát rủi ro <span>·</span> Chỉ dành cho người dùng nội bộ</footer>
+  </section>
+</main>
