@@ -6,7 +6,9 @@
           }}</span>
       </div>
     </div>
-    <span class="output-label">ĐẦU RA MÔ HÌNH</span>
+    <span class="badge" [class]="riskBadgeClass(item.result.risk_level)">
+      {{ riskLabel(item.result.risk_level) }}
+    </span>
   </div>
 
   <div class="result-grid">
@@ -40,7 +42,27 @@
   <div class="transaction-facts">
     <div><span>Thời gian giao dịch</span><strong>{{ formatNumber(item.input.time) }} giây</strong></div>
     <div><span>Số tiền</span><strong>{{ formatNumber(item.input.amount) }}</strong></div>
-    <div><span>Kết luận</span><strong class="no-decision">Mô hình không đưa ra kết luận</strong></div>
+    <div>
+      <span>Phân loại &amp; Rủi ro</span>
+      <strong>{{ predictionLabel(item.result.prediction) }} · {{ riskLabel(item.result.risk_level) }}</strong>
+    </div>
+    <div>
+      <span>Điểm tổng hợp (Final Score)</span>
+      <strong>{{ item.result.final_score !== null && item.result.final_score !== undefined ? formatNumber(item.result.final_score) + '/100' : '—' }}</strong>
+    </div>
+    <div>
+      <span>Mã lưu trữ</span>
+      <strong>
+        @if (item.result.txn_id) {
+        <a routerLink="/transactions" style="color: var(--blue-700);">Giao dịch #{{ item.result.txn_id }}</a>
+        } @else {
+        Chưa lưu
+        }
+        @if (item.result.alert_id) {
+        · <a routerLink="/alerts" style="color: var(--red);">Cảnh báo #{{ item.result.alert_id }}</a>
+        }
+      </strong>
+    </div>
   </div>
 
   <details class="input-details">

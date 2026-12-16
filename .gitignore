@@ -1,20 +1,15 @@
-# ---- Bí mật và cấu hình máy cá nhân (KHÔNG BAO GIỜ commit) ----
 .env
 *.env
 !.env.example
 
-# ---- Dữ liệu (bộ Kaggle lớn, có điều khoản sử dụng riêng) ----
 /data/
 
-# ---- Mô hình đã huấn luyện (bỏ dòng này nếu muốn nộp kèm mô hình) ----
 *.joblib
 
-# ---- Java / Maven ----
 target/
 *.class
 *.log
 
-# ---- Python ----
 .venv/
 venv/
 __pycache__/
@@ -22,7 +17,6 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 
-# ---- IDE / hệ điều hành ----
 .idea/
 *.iml
 .vscode/

@@ -8,7 +8,7 @@ import java.util.List;
 public interface UploadFileRepository
         extends JpaRepository<UploadFile, Long> {
 
-    List<UploadFile> findByUploadedByOrderByCreatedAtDesc(Long uploadedBy);
+    List<UploadFile> findByUploadedByIdOrderByCreatedAtDesc(Long uploadedById);
 
     List<UploadFile> findByStatus(String status);
 }

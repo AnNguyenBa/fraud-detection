@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, ElementRef, Input, OnDestroy, ViewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   ArcElement,
   BarController,
@@ -10,12 +11,18 @@ import {
   Tooltip
 } from 'chart.js';
 import { ScoredTransaction } from '../../core/api.models';
+import {
+  predictionLabel,
+  riskBadgeClass,
+  riskLabel
+} from '../../core/formatters';
 
 Chart.register(ArcElement, BarController, BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
 @Component({
   selector: 'app-score-visualization',
   standalone: true,
+  imports: [RouterLink],
   templateUrl: './score-visualization.component.html',
   styleUrl: './score-visualization.component.scss'
 })
@@ -25,6 +32,10 @@ export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
   @ViewChild('probabilityChart') probabilityCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('anomalyChart') anomalyCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('featuresChart') featuresCanvas?: ElementRef<HTMLCanvasElement>;
+
+  readonly riskLabel = riskLabel;
+  readonly riskBadgeClass = riskBadgeClass;
+  readonly predictionLabel = predictionLabel;
 
   private readonly charts: Chart[] = [];
 

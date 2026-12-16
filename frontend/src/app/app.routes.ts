@@ -50,6 +50,24 @@ export const routes: Routes = [
           ),
         canActivate: [roleGuard],
         data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
+      },
+      {
+        path: 'alerts',
+        loadComponent: () =>
+          import('./features/alerts/alerts-page.component').then(
+            (module) => module.AlertsPageComponent
+          ),
+        canActivate: [roleGuard],
+        data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
+      },
+      {
+        path: 'models',
+        loadComponent: () =>
+          import('./features/models/models-page.component').then(
+            (module) => module.ModelsPageComponent
+          ),
+        canActivate: [roleGuard],
+        data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
       }
     ]
   },

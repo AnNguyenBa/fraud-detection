@@ -137,6 +137,12 @@
     font-size: .66rem;
 }
 
+.transaction-card-actions {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+}
+
 .remove-button {
     border: 0;
     background: transparent;

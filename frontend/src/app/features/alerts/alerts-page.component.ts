@@ -1,0 +1,163 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { finalize } from 'rxjs';
+import { AlertService } from '../../core/alert.service';
+import {
+  AlertDetail,
+  AlertStatus,
+  AlertSummary,
+  PagedResponse,
+  ReviewVerdict
+} from '../../core/api.models';
+import {
+  alertStatusBadgeClass,
+  alertStatusLabel,
+  formatDateTime,
+  formatInteger,
+  formatNumber,
+  predictionLabel,
+  riskBadgeClass,
+  riskLabel,
+  verdictLabel
+} from '../../core/formatters';
+import { httpErrorMessage } from '../../core/http-error-message';
+
+@Component({
+  selector: 'app-alerts-page',
+  standalone: true,
+  imports: [FormsModule],
+  templateUrl: './alerts-page.component.html',
+  styleUrl: './alerts-page.component.scss'
+})
+export class AlertsPageComponent implements OnInit {
+  private readonly alertService = inject(AlertService);
+
+  readonly loading = signal(false);
+  readonly detailLoading = signal(false);
+  readonly saving = signal(false);
+  readonly errorMessage = signal('');
+  readonly detailError = signal('');
+
+  readonly pageData = signal<PagedResponse<AlertSummary>>({
+    items: [],
+    page: 0,
+    size: 15,
+    totalElements: 0,
+    totalPages: 0
+  });
+  readonly selectedDetail = signal<AlertDetail | null>(null);
+
+  search = '';
+  statusFilter = '';
+  riskFilter = '';
+  page = 0;
+  readonly pageSize = 15;
+
+  reviewVerdict: ReviewVerdict = 'GIAN_LAN';
+  reviewNote = '';
+
+  readonly formatNumber = formatNumber;
+  readonly formatInteger = formatInteger;
+  readonly formatDateTime = formatDateTime;
+  readonly riskLabel = riskLabel;
+  readonly riskBadgeClass = riskBadgeClass;
+  readonly alertStatusLabel = alertStatusLabel;
+  readonly alertStatusBadgeClass = alertStatusBadgeClass;
+  readonly verdictLabel = verdictLabel;
+  readonly predictionLabel = predictionLabel;
+
+  ngOnInit(): void {
+    this.loadAlerts();
+  }
+
+  applyFilters(): void {
+    this.page = 0;
+    this.loadAlerts();
+  }
+
+  resetFilters(): void {
+    this.search = '';
+    this.statusFilter = '';
+    this.riskFilter = '';
+    this.page = 0;
+    this.loadAlerts();
+  }
+
+  goToPage(targetPage: number): void {
+    if (targetPage < 0 || targetPage >= this.pageData().totalPages) {
+      return;
+    }
+    this.page = targetPage;
+    this.loadAlerts();
+  }
+
+  loadAlerts(): void {
+    this.loading.set(true);
+    this.errorMessage.set('');
+
+    this.alertService
+      .list({
+        page: this.page,
+        size: this.pageSize,
+        status: this.statusFilter || undefined,
+        riskLevel: this.riskFilter || undefined,
+        search: this.search || undefined
+      })
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: (response) => this.pageData.set(response),
+        error: (error: unknown) => this.errorMessage.set(httpErrorMessage(error))
+      });
+  }
+
+  openDetail(id: number): void {
+    this.detailLoading.set(true);
+    this.detailError.set('');
+    this.alertService
+      .getById(id)
+      .pipe(finalize(() => this.detailLoading.set(false)))
+      .subscribe({
+        next: (detail) => this.selectedDetail.set(detail),
+        error: (error: unknown) => this.detailError.set(httpErrorMessage(error))
+      });
+  }
+
+  closeDetail(): void {
+    this.selectedDetail.set(null);
+    this.detailError.set('');
+  }
+
+  changeStatus(id: number, status: AlertStatus): void {
+    this.saving.set(true);
+    this.detailError.set('');
+    this.alertService
+      .updateStatus(id, status)
+      .pipe(finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: () => {
+          this.openDetail(id);
+          this.loadAlerts();
+        },
+        error: (error: unknown) => this.detailError.set(httpErrorMessage(error))
+      });
+  }
+
+  submitReview(id: number): void {
+    this.saving.set(true);
+    this.detailError.set('');
+    this.alertService
+      .addReview(id, {
+        verdict: this.reviewVerdict,
+        note: this.reviewNote.trim()
+      })
+      .pipe(finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: () => {
+          this.reviewNote = '';
+          this.openDetail(id);
+          this.loadAlerts();
+        },
+        error: (error: unknown) => this.detailError.set(httpErrorMessage(error))
+      });
+  }
+}

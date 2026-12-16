@@ -1,4 +1,101 @@
 package com.fraud.detection.backend.service;
 
+import com.fraud.detection.backend.common.Constant;
+import com.fraud.detection.backend.exception.ResourceNotFoundException;
+import com.fraud.detection.backend.model.dto.request.AlertReviewCreateRequest;
+import com.fraud.detection.backend.model.dto.response.AlertReviewResponse;
+import com.fraud.detection.backend.model.entity.Alert;
+import com.fraud.detection.backend.model.entity.AlertReview;
+import com.fraud.detection.backend.model.entity.AppUser;
+import com.fraud.detection.backend.repository.AlertRepository;
+import com.fraud.detection.backend.repository.AlertReviewRepository;
+import com.fraud.detection.backend.repository.AppUserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
 public class ReviewService {
+
+    private static final Set<String> VALID_VERDICTS = Set.of(
+            Constant.VERDICT_FRAUD,
+            Constant.VERDICT_NORMAL,
+            Constant.VERDICT_NEED_MORE_INFO
+    );
+
+    private static final Set<String> VALID_ALERT_STATUSES = Set.of(
+            Constant.ALERT_STATUS_NEW,
+            Constant.ALERT_STATUS_REVIEWING,
+            Constant.ALERT_STATUS_CLOSED
+    );
+
+    private final AlertRepository alertRepository;
+    private final AlertReviewRepository alertReviewRepository;
+    private final AppUserRepository appUserRepository;
+    private final TransactionService transactionService;
+
+    @Transactional(readOnly = true)
+    public List<AlertReviewResponse> getReviewsByAlertId(Long alertId) {
+        if (!alertRepository.existsById(alertId)) {
+            throw new ResourceNotFoundException("Không tìm thấy cảnh báo với ID: " + alertId);
+        }
+        return alertReviewRepository.findByAlertIdOrderByReviewedAtDesc(alertId).stream()
+                .map(transactionService::toReviewResponse)
+                .toList();
+    }
+
+    @Transactional
+    public AlertReviewResponse createReview(
+            Long alertId,
+            AlertReviewCreateRequest request,
+            String reviewerUsername
+    ) {
+        String verdict = request.verdict().trim().toUpperCase();
+        if (!VALID_VERDICTS.contains(verdict)) {
+            throw new IllegalArgumentException(
+                    "Kết luận rà soát không hợp lệ. Chỉ chấp nhận: GIAN_LAN, BINH_THUONG, CAN_XEM_THEM"
+            );
+        }
+
+        Alert alert = alertRepository.findById(alertId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy cảnh báo với ID: " + alertId));
+
+        AppUser reviewer = appUserRepository.findByUsername(reviewerUsername)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng: " + reviewerUsername));
+
+        String nextStatus = resolveNextAlertStatus(verdict, request.nextAlertStatus());
+        alert.setStatus(nextStatus);
+        alertRepository.save(alert);
+
+        AlertReview review = new AlertReview();
+        review.setAlert(alert);
+        review.setReviewer(reviewer);
+        review.setVerdict(verdict);
+        review.setNote(request.note());
+        review.setReviewedAt(LocalDateTime.now());
+
+        AlertReview saved = alertReviewRepository.save(review);
+        return transactionService.toReviewResponse(saved);
+    }
+
+    private String resolveNextAlertStatus(String verdict, String requestedStatus) {
+        if (requestedStatus != null && !requestedStatus.isBlank()) {
+            String normalized = requestedStatus.trim().toUpperCase();
+            if (!VALID_ALERT_STATUSES.contains(normalized)) {
+                throw new IllegalArgumentException(
+                        "Trạng thái cảnh báo tiếp theo không hợp lệ. Chỉ chấp nhận: MOI, DANG_XEM, DA_DONG"
+                );
+            }
+            return normalized;
+        }
+        if (Constant.VERDICT_NEED_MORE_INFO.equals(verdict)) {
+            return Constant.ALERT_STATUS_REVIEWING;
+        }
+        return Constant.ALERT_STATUS_CLOSED;
+    }
 }

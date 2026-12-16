@@ -52,10 +52,26 @@ public class TxnScore {
     @Column(name = "RISK_LEVEL", length = 10, nullable = false)
     private String riskLevel;
 
+    @Column(name = "IS_FRAUD")
+    private Integer isFraud;
+
+    @Column(name = "IS_ANOMALY")
+    private Integer isAnomaly;
+
+    @Column(name = "PREDICTION", length = 20)
+    private String prediction;
+
     @Lob
     @Column(name = "TOP_FEATURES")
     private String topFeatures;
 
     @Column(name = "SCORED_AT", nullable = false)
     private LocalDateTime scoredAt;
+
+    @PrePersist
+    void onCreate() {
+        if (scoredAt == null) {
+            scoredAt = LocalDateTime.now();
+        }
+    }
 }

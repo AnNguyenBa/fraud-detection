@@ -163,6 +163,165 @@ p {
   color: var(--ink-600);
 }
 
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .24rem .58rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badge-danger {
+  border-color: #f2c7cb;
+  background: #fff1f2;
+  color: #b42330;
+}
+
+.badge-warning {
+  border-color: #f3dfb8;
+  background: #fff9eb;
+  color: #9e6208;
+}
+
+.badge-success {
+  border-color: #bfe4d6;
+  background: #eefaf5;
+  color: #186b50;
+}
+
+.badge-info {
+  border-color: #c8def5;
+  background: #eef6ff;
+  color: #1d579c;
+}
+
+.badge-neutral {
+  border-color: #dde4ec;
+  background: #f5f7fa;
+  color: #5b6d80;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .84rem;
+}
+
+.data-table th {
+  padding: .75rem .85rem;
+  border-bottom: 1px solid var(--line);
+  background: #f8fafc;
+  color: #53667a;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: .78rem .85rem;
+  border-bottom: 1px solid #eef2f6;
+  color: var(--ink-900);
+  vertical-align: middle;
+}
+
+.data-table tbody tr:hover {
+  background: #f9fbfd;
+}
+
+.filters-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .75rem;
+  padding: 1rem 1.1rem;
+  margin-bottom: 1rem;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  min-width: 150px;
+  flex: 1 1 160px;
+}
+
+.filter-group label {
+  color: #516477;
+  font-size: .73rem;
+  font-weight: 700;
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .85rem 1.1rem;
+  border-top: 1px solid var(--line);
+  font-size: .82rem;
+  color: var(--ink-600);
+}
+
+.pagination-actions {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(12, 26, 46, .42);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.drawer-panel {
+  width: min(680px, 100vw);
+  height: 100%;
+  overflow-y: auto;
+  background: #fff;
+  box-shadow: -8px 0 32px rgba(12, 26, 46, .18);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.empty-state {
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--ink-600);
+}
+
+.empty-state strong {
+  display: block;
+  margin-bottom: .35rem;
+  color: var(--ink-900);
+}
+
 @media (max-width: 640px) {
   .page-heading {
     flex-direction: column;

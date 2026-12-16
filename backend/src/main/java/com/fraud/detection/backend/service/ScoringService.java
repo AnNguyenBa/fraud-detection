@@ -1,31 +1,450 @@
 package com.fraud.detection.backend.service;
 
+import com.fraud.detection.backend.common.Constant;
 import com.fraud.detection.backend.exception.MlServiceException;
+import com.fraud.detection.backend.exception.ResourceNotFoundException;
 import com.fraud.detection.backend.model.dto.request.MlScoreRequest;
 import com.fraud.detection.backend.model.dto.response.MlScoreFeature;
 import com.fraud.detection.backend.model.dto.response.MlScoreResponse;
 import com.fraud.detection.backend.model.dto.response.MlScoreResult;
-import com.fasterxml.jackson.databind.JsonNode;
+import com.fraud.detection.backend.model.entity.Alert;
+import com.fraud.detection.backend.model.entity.ModelVersion;
+import com.fraud.detection.backend.model.entity.ScoreRuleHit;
+import com.fraud.detection.backend.model.entity.Txn;
+import com.fraud.detection.backend.model.entity.TxnScore;
+import com.fraud.detection.backend.repository.AlertRepository;
+import com.fraud.detection.backend.repository.ModelVersionRepository;
+import com.fraud.detection.backend.repository.ScoreRuleHitRepository;
+import com.fraud.detection.backend.repository.TxnRepository;
+import com.fraud.detection.backend.repository.TxnScoreRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
 public class ScoringService {
 
+    private static final Logger logger = LoggerFactory.getLogger(ScoringService.class);
+    private static final Set<String> REQUIRED_FIELDS = createRequiredFields();
+    private static final BigDecimal HIGH_AMOUNT_THRESHOLD = new BigDecimal("2000.00");
+    private static final BigDecimal ELEVATED_AMOUNT_THRESHOLD = new BigDecimal("500.00");
+
     private final MlScoringClient mlScoringClient;
+    private final TxnRepository txnRepository;
+    private final TxnScoreRepository txnScoreRepository;
+    private final ModelVersionRepository modelVersionRepository;
+    private final ScoreRuleHitRepository scoreRuleHitRepository;
+    private final AlertRepository alertRepository;
+    private final TransactionOperations transactionOperations;
+    private final ObjectMapper objectMapper;
 
-    private static final Set<String> REQUIRED_FIELDS =
-            createRequiredFields();
+    @Autowired
+    public ScoringService(
+            MlScoringClient mlScoringClient,
+            TxnRepository txnRepository,
+            TxnScoreRepository txnScoreRepository,
+            ModelVersionRepository modelVersionRepository,
+            ScoreRuleHitRepository scoreRuleHitRepository,
+            AlertRepository alertRepository,
+            PlatformTransactionManager transactionManager
+    ) {
+        this(
+                mlScoringClient,
+                txnRepository,
+                txnScoreRepository,
+                modelVersionRepository,
+                scoreRuleHitRepository,
+                alertRepository,
+                createRequiresNewTemplate(transactionManager),
+                new ObjectMapper()
+        );
+    }
 
-    public ScoringService(MlScoringClient mlScoringClient) {
+    ScoringService(
+            MlScoringClient mlScoringClient,
+            TxnRepository txnRepository,
+            TxnScoreRepository txnScoreRepository,
+            ModelVersionRepository modelVersionRepository,
+            ScoreRuleHitRepository scoreRuleHitRepository,
+            AlertRepository alertRepository,
+            TransactionOperations transactionOperations,
+            ObjectMapper objectMapper
+    ) {
         this.mlScoringClient = mlScoringClient;
+        this.txnRepository = txnRepository;
+        this.txnScoreRepository = txnScoreRepository;
+        this.modelVersionRepository = modelVersionRepository;
+        this.scoreRuleHitRepository = scoreRuleHitRepository;
+        this.alertRepository = alertRepository;
+        this.transactionOperations = transactionOperations;
+        this.objectMapper = objectMapper;
+    }
+
+    private static TransactionOperations createRequiresNewTemplate(
+            PlatformTransactionManager transactionManager
+    ) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template;
     }
 
     public MlScoreResponse score(MlScoreRequest request) {
+        validateRequest(request);
 
+        List<Txn> savedTxns = transactionOperations.execute(status -> persistPendingTransactions(request.transactions()));
+        if (savedTxns == null || savedTxns.size() != request.transactions().size()) {
+            throw new IllegalStateException("Không thể lưu danh sách giao dịch trước khi chấm điểm");
+        }
+
+        return scoreSavedTransactions(savedTxns, request);
+    }
+
+    public MlScoreResult scoreExistingTransaction(Long txnId) {
+        Txn txn = txnRepository.findById(txnId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch với ID: " + txnId));
+        MlScoreRequest request = new MlScoreRequest(List.of(toTransactionMap(txn)));
+        MlScoreResponse response = scoreSavedTransactions(List.of(txn), request);
+        return response.results().get(0);
+    }
+
+    public Map<String, Object> getModelMetrics() {
+        return mlScoringClient.getMetrics();
+    }
+
+    private MlScoreResponse scoreSavedTransactions(List<Txn> savedTxns, MlScoreRequest request) {
+        MlScoreResponse rawResponse;
+        try {
+            rawResponse = mlScoringClient.score(request);
+            validateResponse(rawResponse, savedTxns.size());
+        } catch (RuntimeException ex) {
+            markTransactionsFailed(savedTxns);
+            throw ex;
+        }
+
+        return transactionOperations.execute(status -> persistScoringResults(savedTxns, rawResponse));
+    }
+
+    private List<Txn> persistPendingTransactions(List<Map<String, Object>> transactions) {
+        List<Txn> entities = new ArrayList<>(transactions.size());
+        for (Map<String, Object> map : transactions) {
+            Txn txn = toEntity(map);
+            entities.add(txnRepository.save(txn));
+        }
+        return entities;
+    }
+
+    private void markTransactionsFailed(List<Txn> savedTxns) {
+        try {
+            transactionOperations.executeWithoutResult(status -> {
+                for (Txn txn : savedTxns) {
+                    txn.setStatus(Constant.TXN_STATUS_ERROR);
+                    txnRepository.save(txn);
+                }
+            });
+        } catch (RuntimeException persistenceEx) {
+            logger.warn("Không thể cập nhật trạng thái LOI_CHAM cho giao dịch", persistenceEx);
+        }
+    }
+
+    private MlScoreResponse persistScoringResults(List<Txn> savedTxns, MlScoreResponse rawResponse) {
+        ModelVersion modelVersion = resolveModelVersion(rawResponse.modelVersion());
+        LocalDateTime now = LocalDateTime.now();
+        List<MlScoreResult> enrichedResults = new ArrayList<>(savedTxns.size());
+
+        for (int i = 0; i < savedTxns.size(); i++) {
+            Txn txn = savedTxns.get(i);
+            MlScoreResult raw = rawResponse.results().get(i);
+
+            boolean isFraud = raw.isFraud() != null
+                    ? raw.isFraud()
+                    : raw.fraudProbability() >= 50.0;
+            boolean isAnomaly = raw.isAnomaly() != null
+                    ? raw.isAnomaly()
+                    : raw.anomalyScore() >= 99.8;
+            String riskLevel = resolveRiskLevel(raw, isFraud, isAnomaly);
+            String prediction = (raw.prediction() != null && !raw.prediction().isBlank())
+                    ? raw.prediction()
+                    : (isFraud ? Constant.PREDICTION_FRAUD : Constant.PREDICTION_NORMAL);
+
+            List<RuleEvaluationHit> ruleHits = evaluateRules(txn, isFraud, isAnomaly);
+            BigDecimal ruleScore = calculateRuleScore(ruleHits);
+            BigDecimal anomalyScore = scaleScore(raw.anomalyScore());
+            BigDecimal fraudProb = scaleScore(raw.fraudProbability());
+            BigDecimal finalScore = calculateFinalScore(fraudProb, anomalyScore, ruleScore);
+
+            TxnScore txnScore = txnScoreRepository
+                    .findByTxnIdAndModelVersionId(txn.getId(), modelVersion.getId())
+                    .orElseGet(TxnScore::new);
+
+            txnScore.setTxn(txn);
+            txnScore.setModelVersion(modelVersion);
+            txnScore.setAnomalyScore(anomalyScore);
+            txnScore.setFraudProbability(fraudProb);
+            txnScore.setRuleScore(ruleScore);
+            txnScore.setFinalScore(finalScore);
+            txnScore.setRiskLevel(riskLevel);
+            txnScore.setIsFraud(isFraud ? 1 : 0);
+            txnScore.setIsAnomaly(isAnomaly ? 1 : 0);
+            txnScore.setPrediction(prediction);
+            txnScore.setTopFeatures(serializeTopFeatures(raw.topFeatures()));
+            txnScore.setScoredAt(now);
+
+            TxnScore savedScore = txnScoreRepository.save(txnScore);
+
+            if (savedScore.getId() != null) {
+                scoreRuleHitRepository.deleteByScoreId(savedScore.getId());
+            }
+            for (RuleEvaluationHit hit : ruleHits) {
+                ScoreRuleHit entity = new ScoreRuleHit();
+                entity.setScore(savedScore);
+                entity.setRuleCode(hit.ruleCode());
+                entity.setPoints(hit.points());
+                entity.setDetail(hit.detail());
+                scoreRuleHitRepository.save(entity);
+            }
+
+            txn.setStatus(Constant.TXN_STATUS_SCORED);
+            txnRepository.save(txn);
+
+            Long alertId = null;
+            if (Constant.RISK_HIGH.equals(riskLevel) || isFraud) {
+                Alert alert = alertRepository.findByScoreId(savedScore.getId())
+                        .orElseGet(() -> {
+                            Alert created = new Alert();
+                            created.setScore(savedScore);
+                            created.setStatus(Constant.ALERT_STATUS_NEW);
+                            created.setCreatedAt(now);
+                            return alertRepository.save(created);
+                        });
+                alertId = alert.getId();
+            }
+
+            enrichedResults.add(new MlScoreResult(
+                    raw.anomalyScore(),
+                    raw.fraudProbability(),
+                    isFraud,
+                    isAnomaly,
+                    riskLevel,
+                    prediction,
+                    raw.topFeatures(),
+                    raw.modelVersion(),
+                    txn.getId(),
+                    savedScore.getId(),
+                    alertId,
+                    ruleScore,
+                    finalScore,
+                    savedScore.getScoredAt()
+            ));
+        }
+
+        return new MlScoreResponse(
+                rawResponse.status(),
+                enrichedResults.size(),
+                rawResponse.modelVersion(),
+                enrichedResults
+        );
+    }
+
+    private ModelVersion resolveModelVersion(String version) {
+        return modelVersionRepository.findByVersion(version)
+                .orElseGet(() -> {
+                    ModelVersion created = new ModelVersion();
+                    created.setVersion(version);
+                    created.setTrainedAt(LocalDateTime.now());
+                    created.setNotes("Auto-registered from ML Service response");
+                    return modelVersionRepository.save(created);
+                });
+    }
+
+    private String resolveRiskLevel(MlScoreResult raw, boolean isFraud, boolean isAnomaly) {
+        String level = raw.riskLevel();
+        if (Constant.RISK_LOW.equals(level)
+                || Constant.RISK_MEDIUM.equals(level)
+                || Constant.RISK_HIGH.equals(level)) {
+            return level;
+        }
+        if (raw.fraudProbability() >= 70.0 || (isFraud && raw.anomalyScore() >= 90.0)) {
+            return Constant.RISK_HIGH;
+        }
+        if (raw.fraudProbability() >= 30.0 || isFraud || isAnomaly || raw.anomalyScore() >= 95.0) {
+            return Constant.RISK_MEDIUM;
+        }
+        return Constant.RISK_LOW;
+    }
+
+    private List<RuleEvaluationHit> evaluateRules(Txn txn, boolean isFraud, boolean isAnomaly) {
+        List<RuleEvaluationHit> hits = new ArrayList<>();
+        if (txn.getAmount() != null && txn.getAmount().compareTo(HIGH_AMOUNT_THRESHOLD) >= 0) {
+            hits.add(new RuleEvaluationHit(
+                    "HIGH_AMOUNT",
+                    new BigDecimal("30.00"),
+                    "Số tiền giao dịch lớn (>= 2000)"
+            ));
+        } else if (txn.getAmount() != null && txn.getAmount().compareTo(ELEVATED_AMOUNT_THRESHOLD) >= 0) {
+            hits.add(new RuleEvaluationHit(
+                    "ELEVATED_AMOUNT",
+                    new BigDecimal("15.00"),
+                    "Số tiền giao dịch cao hơn ngưỡng thông thường (>= 500)"
+            ));
+        }
+        if (isFraud) {
+            hits.add(new RuleEvaluationHit(
+                    "ML_FRAUD_PREDICTION",
+                    new BigDecimal("40.00"),
+                    "Mô hình Random Forest dự đoán giao dịch gian lận"
+            ));
+        }
+        if (isAnomaly) {
+            hits.add(new RuleEvaluationHit(
+                    "ML_ANOMALY_ALERT",
+                    new BigDecimal("30.00"),
+                    "Mô hình Isolation Forest phát hiện điểm bất thường vượt ngưỡng"
+            ));
+        }
+        return hits;
+    }
+
+    private BigDecimal calculateRuleScore(List<RuleEvaluationHit> hits) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (RuleEvaluationHit hit : hits) {
+            total = total.add(hit.points());
+        }
+        if (total.compareTo(new BigDecimal("100.00")) > 0) {
+            return new BigDecimal("100.00");
+        }
+        return total.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal calculateFinalScore(
+            BigDecimal fraudProb,
+            BigDecimal anomalyScore,
+            BigDecimal ruleScore
+    ) {
+        BigDecimal weighted = fraudProb.multiply(new BigDecimal("0.60"))
+                .add(anomalyScore.multiply(new BigDecimal("0.25")))
+                .add(ruleScore.multiply(new BigDecimal("0.15")));
+        if (weighted.compareTo(BigDecimal.ZERO) < 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (weighted.compareTo(new BigDecimal("100.00")) > 0) {
+            return new BigDecimal("100.00");
+        }
+        return weighted.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal scaleScore(Double value) {
+        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private String serializeTopFeatures(List<MlScoreFeature> topFeatures) {
+        try {
+            return objectMapper.writeValueAsString(topFeatures == null ? List.of() : topFeatures);
+        } catch (JacksonException ex) {
+            logger.warn("Không thể serialize top_features sang JSON", ex);
+            return "[]";
+        }
+    }
+
+    private Txn toEntity(Map<String, Object> map) {
+        Txn txn = new Txn();
+        txn.setSource(Constant.TXN_SOURCE_REALTIME);
+        txn.setStatus(Constant.TXN_STATUS_PENDING);
+        txn.setTimeSec(BigDecimal.valueOf(asDouble(map, "time")));
+        txn.setAmount(BigDecimal.valueOf(asDouble(map, "amount")).setScale(2, RoundingMode.HALF_UP));
+        txn.setV1(asDouble(map, "v1"));
+        txn.setV2(asDouble(map, "v2"));
+        txn.setV3(asDouble(map, "v3"));
+        txn.setV4(asDouble(map, "v4"));
+        txn.setV5(asDouble(map, "v5"));
+        txn.setV6(asDouble(map, "v6"));
+        txn.setV7(asDouble(map, "v7"));
+        txn.setV8(asDouble(map, "v8"));
+        txn.setV9(asDouble(map, "v9"));
+        txn.setV10(asDouble(map, "v10"));
+        txn.setV11(asDouble(map, "v11"));
+        txn.setV12(asDouble(map, "v12"));
+        txn.setV13(asDouble(map, "v13"));
+        txn.setV14(asDouble(map, "v14"));
+        txn.setV15(asDouble(map, "v15"));
+        txn.setV16(asDouble(map, "v16"));
+        txn.setV17(asDouble(map, "v17"));
+        txn.setV18(asDouble(map, "v18"));
+        txn.setV19(asDouble(map, "v19"));
+        txn.setV20(asDouble(map, "v20"));
+        txn.setV21(asDouble(map, "v21"));
+        txn.setV22(asDouble(map, "v22"));
+        txn.setV23(asDouble(map, "v23"));
+        txn.setV24(asDouble(map, "v24"));
+        txn.setV25(asDouble(map, "v25"));
+        txn.setV26(asDouble(map, "v26"));
+        txn.setV27(asDouble(map, "v27"));
+        txn.setV28(asDouble(map, "v28"));
+        txn.setCreatedAt(LocalDateTime.now());
+        return txn;
+    }
+
+    private double asDouble(Map<String, Object> map, String key) {
+        return ((Number) map.get(key)).doubleValue();
+    }
+
+    private Map<String, Object> toTransactionMap(Txn txn) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("time", txn.getTimeSec() != null ? txn.getTimeSec().doubleValue() : 0.0);
+        map.put("amount", txn.getAmount() != null ? txn.getAmount().doubleValue() : 0.0);
+        map.put("v1", valueOrZero(txn.getV1()));
+        map.put("v2", valueOrZero(txn.getV2()));
+        map.put("v3", valueOrZero(txn.getV3()));
+        map.put("v4", valueOrZero(txn.getV4()));
+        map.put("v5", valueOrZero(txn.getV5()));
+        map.put("v6", valueOrZero(txn.getV6()));
+        map.put("v7", valueOrZero(txn.getV7()));
+        map.put("v8", valueOrZero(txn.getV8()));
+        map.put("v9", valueOrZero(txn.getV9()));
+        map.put("v10", valueOrZero(txn.getV10()));
+        map.put("v11", valueOrZero(txn.getV11()));
+        map.put("v12", valueOrZero(txn.getV12()));
+        map.put("v13", valueOrZero(txn.getV13()));
+        map.put("v14", valueOrZero(txn.getV14()));
+        map.put("v15", valueOrZero(txn.getV15()));
+        map.put("v16", valueOrZero(txn.getV16()));
+        map.put("v17", valueOrZero(txn.getV17()));
+        map.put("v18", valueOrZero(txn.getV18()));
+        map.put("v19", valueOrZero(txn.getV19()));
+        map.put("v20", valueOrZero(txn.getV20()));
+        map.put("v21", valueOrZero(txn.getV21()));
+        map.put("v22", valueOrZero(txn.getV22()));
+        map.put("v23", valueOrZero(txn.getV23()));
+        map.put("v24", valueOrZero(txn.getV24()));
+        map.put("v25", valueOrZero(txn.getV25()));
+        map.put("v26", valueOrZero(txn.getV26()));
+        map.put("v27", valueOrZero(txn.getV27()));
+        map.put("v28", valueOrZero(txn.getV28()));
+        return map;
+    }
+
+    private double valueOrZero(Double value) {
+        return value != null ? value : 0.0;
+    }
+
+    private void validateRequest(MlScoreRequest request) {
         if (request == null || request.transactions() == null
                 || request.transactions().isEmpty()) {
             throw new MlServiceException(
@@ -44,26 +463,20 @@ public class ScoringService {
         for (int i = 0; i < request.transactions().size(); i++) {
             validateTransaction(request.transactions().get(i), i);
         }
-
-        MlScoreResponse response = mlScoringClient.score(request);
-        validateResponse(response, request.transactions().size());
-        return response;
     }
 
     private void validateTransaction(
-            JsonNode transaction,
+            Map<String, Object> transaction,
             int index
     ) {
-        if (transaction == null || !transaction.isObject()) {
+        if (transaction == null) {
             throw new MlServiceException(
                     "Giao dịch thứ " + (index + 1) + " không hợp lệ",
                     HttpStatus.BAD_REQUEST
             );
         }
 
-        Set<String> fields = new HashSet<>();
-        transaction.fieldNames().forEachRemaining(fields::add);
-        if (!fields.equals(REQUIRED_FIELDS)) {
+        if (!transaction.keySet().equals(REQUIRED_FIELDS)) {
             throw new MlServiceException(
                     "Giao dịch thứ " + (index + 1)
                             + " phải có đúng các trường time, amount, v1-v28",
@@ -72,9 +485,9 @@ public class ScoringService {
         }
 
         for (String field : REQUIRED_FIELDS) {
-            JsonNode value = transaction.get(field);
-            if (value == null || !value.isNumber()
-                    || !Double.isFinite(value.doubleValue())) {
+            Object value = transaction.get(field);
+            if (!(value instanceof Number number)
+                    || !Double.isFinite(number.doubleValue())) {
                 throw new MlServiceException(
                         "Giá trị " + field
                                 + " của giao dịch thứ " + (index + 1)
@@ -84,8 +497,8 @@ public class ScoringService {
             }
         }
 
-        if (transaction.get("time").doubleValue() < 0
-                || transaction.get("amount").doubleValue() < 0) {
+        if (asDouble(transaction, "time") < 0
+                || asDouble(transaction, "amount") < 0) {
             throw new MlServiceException(
                     "Time và Amount không được âm",
                     HttpStatus.BAD_REQUEST
@@ -141,16 +554,15 @@ public class ScoringService {
     }
 
     private static Set<String> createRequiredFields() {
-
         Set<String> fields = new HashSet<>();
-
         fields.add("time");
         fields.add("amount");
-
         for (int i = 1; i <= 28; i++) {
             fields.add("v" + i);
         }
-
         return Set.copyOf(fields);
+    }
+
+    private record RuleEvaluationHit(String ruleCode, BigDecimal points, String detail) {
     }
 }

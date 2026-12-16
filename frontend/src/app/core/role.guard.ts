@@ -3,7 +3,7 @@ import { inject } from '@angular/core';
 import { map } from 'rxjs';
 import { AuthService } from './auth.service';
 
-export const roleGuard: CanActivateFn = (route) => {
+export const roleGuard: CanActivateFn = (route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const requiredRoles: unknown = route.data['roles'];
@@ -21,7 +21,9 @@ export const roleGuard: CanActivateFn = (route) => {
         return requiredRoles.includes(role);
       });
 
-      return allowed ? true : router.createUrlTree(['/overview']);
+      return allowed
+        ? true
+        : router.createUrlTree([state.url === '/overview' ? '/sign-in' : '/overview']);
     })
   );
 };

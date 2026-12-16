@@ -1,0 +1,148 @@
+.dataset-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .9rem;
+  margin-bottom: 1rem;
+}
+
+.ds-card {
+  padding: .95rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+}
+
+.ds-card span {
+  font-size: .74rem;
+  color: var(--ink-600);
+}
+
+.ds-card strong {
+  font-size: 1.45rem;
+}
+
+.ds-card small {
+  font-size: .72rem;
+  color: #7c8c9d;
+}
+
+.models-compare-grid,
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.model-card,
+.chart-card {
+  padding: 1.2rem;
+}
+
+.model-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.model-head h2 {
+  margin: .25rem 0 0;
+  font-size: 1.15rem;
+}
+
+.kpi-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .55rem;
+  margin-bottom: 1.15rem;
+}
+
+.kpi-list div {
+  padding: .65rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f9fbfd;
+  text-align: center;
+}
+
+.kpi-list span {
+  display: block;
+  font-size: .68rem;
+  color: var(--ink-600);
+  margin-bottom: .25rem;
+}
+
+.kpi-list strong {
+  font-size: .95rem;
+}
+
+.model-card h3,
+.chart-card h2 {
+  font-size: .92rem;
+  margin-bottom: .65rem;
+}
+
+.cm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+}
+
+.cm-cell {
+  padding: .8rem .95rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+.cm-cell span {
+  display: block;
+  font-size: .72rem;
+  margin-bottom: .25rem;
+}
+
+.cm-cell strong {
+  font-size: 1.25rem;
+}
+
+.cm-tp {
+  background: #eefaf5;
+  border-color: #bfe4d6;
+  color: #186b50;
+}
+
+.cm-tn {
+  background: #f4f8fc;
+  border-color: #d6e4f2;
+  color: #1d4e89;
+}
+
+.cm-fp {
+  background: #fff9eb;
+  border-color: #f3dfb8;
+  color: #9e6208;
+}
+
+.cm-fn {
+  background: #fff1f2;
+  border-color: #f2c7cb;
+  color: #b42330;
+}
+
+.chart-box {
+  position: relative;
+  height: 270px;
+}
+
+@media (max-width: 1024px) {
+  .dataset-strip,
+  .models-compare-grid,
+  .charts-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kpi-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

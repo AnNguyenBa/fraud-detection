@@ -33,10 +33,15 @@
             <h2>Giao dịch {{ index + 1 }}</h2><small>Các trường bắt buộc được kiểm tra khi gửi</small>
           </div>
         </div>
-        @if (transactions.length > 1) {
-        <button type="button" class="remove-button" (click)="removeTransaction(index)"
-          aria-label="Xóa giao dịch">Xóa</button>
-        }
+        <div class="transaction-card-actions">
+          <button type="button" class="button button-secondary" (click)="fillSampleDefaults(index)">
+            Điền mẫu hợp lệ
+          </button>
+          @if (transactions.length > 1) {
+          <button type="button" class="remove-button" (click)="removeTransaction(index)"
+            aria-label="Xóa giao dịch">Xóa</button>
+          }
+        </div>
       </div>
 
       <div class="basic-fields">

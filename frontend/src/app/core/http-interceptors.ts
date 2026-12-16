@@ -14,7 +14,9 @@ export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
 
   return next(request).pipe(
     catchError((error: unknown) => {
+      const isSessionProbe = request.url.includes('/api/auth/me');
       if (
+        !isSessionProbe &&
         error instanceof HttpErrorResponse &&
         (error.status === 401 ||
           (error.status === 200 &&

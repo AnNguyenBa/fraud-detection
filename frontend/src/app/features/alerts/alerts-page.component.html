@@ -1,0 +1,190 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">XỬ LÝ CẢNH BÁO</span>
+    <h1>Cảnh báo gian lận</h1>
+    <p>Theo dõi các giao dịch có nguy cơ gian lận cao, cập nhật trạng thái và ghi nhận kết luận rà soát.</p>
+  </div>
+</section>
+
+<section class="panel filters-bar" aria-label="Bộ lọc cảnh báo">
+  <div class="filter-group">
+    <label for="alert-search">Tìm theo ID cảnh báo / Giao dịch</label>
+    <input id="alert-search" class="field-control" type="text" [(ngModel)]="search"
+      (keyup.enter)="applyFilters()" placeholder="VD: 12 hoặc 105" />
+  </div>
+  <div class="filter-group">
+    <label for="alert-status">Trạng thái xử lý</label>
+    <select id="alert-status" class="field-control" [(ngModel)]="statusFilter" (change)="applyFilters()">
+      <option value="">Tất cả trạng thái</option>
+      <option value="MOI">Mới</option>
+      <option value="DANG_XEM">Đang xem xét</option>
+      <option value="DA_DONG">Đã đóng</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label for="alert-risk">Mức độ rủi ro</label>
+    <select id="alert-risk" class="field-control" [(ngModel)]="riskFilter" (change)="applyFilters()">
+      <option value="">Tất cả mức rủi ro</option>
+      <option value="CAO">Rủi ro cao</option>
+      <option value="TRUNG_BINH">Nghi ngờ</option>
+      <option value="THAP">An toàn</option>
+    </select>
+  </div>
+  <div class="filter-actions">
+    <button type="button" class="button button-primary" (click)="applyFilters()" [disabled]="loading()">Lọc</button>
+    <button type="button" class="button button-secondary" (click)="resetFilters()" [disabled]="loading()">Đặt lại</button>
+  </div>
+</section>
+
+@if (errorMessage()) {
+<div class="alert" role="alert" style="margin-bottom: 1rem;">{{ errorMessage() }}</div>
+}
+
+<section class="panel">
+  @if (loading() && pageData().items.length === 0) {
+  <div class="empty-state"><strong>Đang tải danh sách cảnh báo…</strong></div>
+  } @else if (pageData().items.length === 0) {
+  <div class="empty-state">
+    <strong>Không có cảnh báo phù hợp</strong>
+    <p>Cảnh báo được tự động tạo khi mô hình ML phát hiện giao dịch có mức rủi ro cao hoặc dự đoán gian lận.</p>
+  </div>
+  } @else {
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Cảnh báo</th>
+          <th>Giao dịch</th>
+          <th>Số tiền</th>
+          <th>Xác suất gian lận</th>
+          <th>Bất thường</th>
+          <th>Mức rủi ro</th>
+          <th>Trạng thái</th>
+          <th>Kết luận gần nhất</th>
+          <th>Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (alert of pageData().items; track alert.id) {
+        <tr>
+          <td><strong>#{{ alert.id }}</strong></td>
+          <td>#{{ alert.txnId }}</td>
+          <td><strong>{{ formatNumber(alert.txnAmount) }}</strong></td>
+          <td><strong>{{ formatNumber(alert.fraudProbability) }}%</strong></td>
+          <td>{{ formatNumber(alert.anomalyScore) }}/100</td>
+          <td><span class="badge" [class]="riskBadgeClass(alert.riskLevel)">{{ riskLabel(alert.riskLevel) }}</span></td>
+          <td><span class="badge" [class]="alertStatusBadgeClass(alert.status)">{{ alertStatusLabel(alert.status) }}</span></td>
+          <td>
+            @if (alert.latestReview) {
+            <span>{{ verdictLabel(alert.latestReview.verdict) }}</span>
+            } @else {
+            <span class="muted">Chưa rà soát</span>
+            }
+          </td>
+          <td>
+            <button type="button" class="button button-secondary btn-sm" (click)="openDetail(alert.id)">
+              Xử lý
+            </button>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination-bar">
+    <span>Tổng {{ formatInteger(pageData().totalElements) }} cảnh báo · Trang {{ pageData().page + 1 }} / {{ pageData().totalPages || 1 }}</span>
+    <div class="pagination-actions">
+      <button type="button" class="button button-secondary btn-sm" (click)="goToPage(page - 1)"
+        [disabled]="page <= 0 || loading()">‹ Trước</button>
+      <button type="button" class="button button-secondary btn-sm" (click)="goToPage(page + 1)"
+        [disabled]="page + 1 >= pageData().totalPages || loading()">Sau ›</button>
+    </div>
+  </div>
+  }
+</section>
+
+@if (selectedDetail() || detailLoading()) {
+<div class="drawer-backdrop" (click)="closeDetail()">
+  <aside class="drawer-panel" (click)="$event.stopPropagation()" aria-label="Chi tiết cảnh báo">
+    <div class="drawer-head">
+      <div>
+        <span class="eyebrow">CHI TIẾT CẢNH BÁO</span>
+        <h2>Cảnh báo #{{ selectedDetail()?.alert?.id ?? '...' }}</h2>
+      </div>
+      <button type="button" class="button button-secondary btn-sm" (click)="closeDetail()">Đóng ✕</button>
+    </div>
+
+    @if (detailError()) {
+    <div class="alert" role="alert">{{ detailError() }}</div>
+    }
+
+    @if (detailLoading() && !selectedDetail()) {
+    <p class="muted">Đang tải thông tin cảnh báo…</p>
+    } @else if (selectedDetail(); as detail) {
+    <div class="alert-meta-grid">
+      <div><span>Mã giao dịch</span><strong>#{{ detail.alert.txnId }}</strong></div>
+      <div><span>Số tiền</span><strong>{{ formatNumber(detail.alert.txnAmount) }}</strong></div>
+      <div><span>Xác suất gian lận</span><strong>{{ formatNumber(detail.alert.fraudProbability) }}%</strong></div>
+      <div><span>Điểm bất thường</span><strong>{{ formatNumber(detail.alert.anomalyScore) }}/100</strong></div>
+      <div><span>Mức rủi ro</span><span class="badge" [class]="riskBadgeClass(detail.alert.riskLevel)">{{ riskLabel(detail.alert.riskLevel) }}</span></div>
+      <div><span>Trạng thái</span><span class="badge" [class]="alertStatusBadgeClass(detail.alert.status)">{{ alertStatusLabel(detail.alert.status) }}</span></div>
+    </div>
+
+    <section class="drawer-block">
+      <h3>Cập nhật trạng thái xử lý</h3>
+      <div class="status-buttons">
+        <button type="button" class="button button-secondary btn-sm" (click)="changeStatus(detail.alert.id, 'MOI')"
+          [disabled]="saving() || detail.alert.status === 'MOI'">Mới</button>
+        <button type="button" class="button button-secondary btn-sm" (click)="changeStatus(detail.alert.id, 'DANG_XEM')"
+          [disabled]="saving() || detail.alert.status === 'DANG_XEM'">Đang xem xét</button>
+        <button type="button" class="button button-primary btn-sm" (click)="changeStatus(detail.alert.id, 'DA_DONG')"
+          [disabled]="saving() || detail.alert.status === 'DA_DONG'">Đóng cảnh báo</button>
+      </div>
+    </section>
+
+    <section class="drawer-block">
+      <h3>Ghi nhận kết luận rà soát</h3>
+      <div class="review-form">
+        <label class="field-label" for="review-verdict">Kết luận</label>
+        <select id="review-verdict" class="field-control" [(ngModel)]="reviewVerdict">
+          <option value="GIAN_LAN">Xác nhận gian lận</option>
+          <option value="BINH_THUONG">Giao dịch bình thường</option>
+          <option value="CAN_XEM_THEM">Cần xem thêm</option>
+        </select>
+
+        <label class="field-label" for="review-note">Ghi chú phân tích</label>
+        <textarea id="review-note" class="field-control" rows="3" [(ngModel)]="reviewNote"
+          placeholder="Nhập lý do hoặc bằng chứng đối chiếu..."></textarea>
+
+        <button type="button" class="button button-primary" (click)="submitReview(detail.alert.id)"
+          [disabled]="saving()">
+          {{ saving() ? 'Đang lưu…' : 'Lưu kết luận rà soát' }}
+        </button>
+      </div>
+    </section>
+
+    <section class="drawer-block">
+      <h3>Lịch sử rà soát ({{ detail.reviews.length }})</h3>
+      @if (detail.reviews.length === 0) {
+      <p class="muted">Chưa có lượt rà soát nào cho cảnh báo này.</p>
+      } @else {
+      <ul class="review-history">
+        @for (rev of detail.reviews; track rev.id) {
+        <li>
+          <div class="review-head">
+            <strong>{{ verdictLabel(rev.verdict) }}</strong>
+            <span>{{ rev.reviewerUsername || 'Hệ thống' }} · {{ formatDateTime(rev.reviewedAt) }}</span>
+          </div>
+          @if (rev.note) {
+          <p>{{ rev.note }}</p>
+          }
+        </li>
+        }
+      </ul>
+      }
+    </section>
+    }
+  </aside>
+</div>
+}

@@ -4,9 +4,9 @@ package com.fraud.detection.backend.service;
 import com.fraud.detection.backend.exception.MlServiceException;
 import com.fraud.detection.backend.model.dto.request.MlScoreRequest;
 import com.fraud.detection.backend.model.dto.response.MlScoreResponse;
-import com.fasterxml.jackson.databind.JsonNode;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -72,17 +72,7 @@ public class MlScoringClient {
 
             return response;
         } catch (ResourceAccessException ex) {
-            boolean timedOut = hasSocketTimeoutCause(ex);
-            logger.warn("ML Service request failed: {}",
-                    timedOut ? "timeout" : "connection unavailable");
-            throw new MlServiceException(
-                    timedOut
-                            ? "ML Service không phản hồi trong thời gian cho phép"
-                            : "Không thể kết nối đến ML Service",
-                    timedOut
-                            ? HttpStatus.GATEWAY_TIMEOUT
-                            : HttpStatus.SERVICE_UNAVAILABLE
-            );
+            throw mapConnectionException(ex);
         } catch (RestClientResponseException ex) {
             logger.warn("ML Service returned HTTP status {}",
                     ex.getStatusCode().value());
@@ -99,11 +89,59 @@ public class MlScoringClient {
         }
     }
 
-    private Map<String, Double> toTransactionPayload(JsonNode transaction) {
-        Map<String, Double> values = new LinkedHashMap<>();
-        transaction.fields().forEachRemaining(entry ->
-                values.put(entry.getKey(), entry.getValue().doubleValue())
+    public Map<String, Object> getMetrics() {
+        try {
+            return restClient.get()
+                    .uri("/metrics")
+                    .accept(MediaType.APPLICATION_JSON)
+                    .header("X-API-Key", apiKey)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {
+                    });
+        } catch (ResourceAccessException ex) {
+            throw mapConnectionException(ex);
+        } catch (RestClientResponseException ex) {
+            logger.warn("ML Service /metrics returned HTTP status {}",
+                    ex.getStatusCode().value());
+            throw new MlServiceException(
+                    "Không thể lấy thông số mô hình từ ML Service",
+                    HttpStatus.BAD_GATEWAY
+            );
+        } catch (RestClientException ex) {
+            logger.warn("ML Service /metrics response could not be processed");
+            throw new MlServiceException(
+                    "Không thể xử lý phản hồi thông số mô hình từ ML Service",
+                    HttpStatus.BAD_GATEWAY
+            );
+        }
+    }
+
+    private MlServiceException mapConnectionException(ResourceAccessException ex) {
+        boolean timedOut = hasSocketTimeoutCause(ex);
+        logger.warn("ML Service request failed: {}",
+                timedOut ? "timeout" : "connection unavailable");
+        return new MlServiceException(
+                timedOut
+                        ? "ML Service không phản hồi trong thời gian cho phép"
+                        : "Không thể kết nối đến ML Service",
+                timedOut
+                        ? HttpStatus.GATEWAY_TIMEOUT
+                        : HttpStatus.SERVICE_UNAVAILABLE
         );
+    }
+
+    private Map<String, Double> toTransactionPayload(Map<String, Object> transaction) {
+        Map<String, Double> values = new LinkedHashMap<>();
+        transaction.forEach((key, value) -> {
+            if (value instanceof Number number) {
+                values.put(key, number.doubleValue());
+            } else {
+                throw new MlServiceException(
+                        "Giá trị trường " + key + " phải là số",
+                        HttpStatus.BAD_REQUEST
+                );
+            }
+        });
         return values;
     }
 

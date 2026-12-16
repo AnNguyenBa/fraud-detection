@@ -11,4 +11,6 @@ public interface ScoreRuleHitRepository
     List<ScoreRuleHit> findByScoreId(Long scoreId);
 
     List<ScoreRuleHit> findByRuleCode(String ruleCode);
+
+    void deleteByScoreId(Long scoreId);
 }

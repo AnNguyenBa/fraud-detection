@@ -44,4 +44,14 @@ public class UploadFile {
 
     @Column(name = "FINISHED_AT")
     private LocalDateTime finishedAt;
+
+    @PrePersist
+    void onCreate() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+        if (status == null) {
+            status = "DANG_XU_LY";
+        }
+    }
 }

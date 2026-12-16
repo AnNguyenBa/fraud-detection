@@ -36,4 +36,11 @@ public class AlertReview {
 
     @Column(name = "REVIEWED_AT", nullable = false)
     private LocalDateTime reviewedAt;
+
+    @PrePersist
+    void onCreate() {
+        if (reviewedAt == null) {
+            reviewedAt = LocalDateTime.now();
+        }
+    }
 }

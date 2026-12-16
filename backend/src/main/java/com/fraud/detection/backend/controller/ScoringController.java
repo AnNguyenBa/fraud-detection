@@ -2,11 +2,14 @@ package com.fraud.detection.backend.controller;
 
 import com.fraud.detection.backend.model.dto.request.MlScoreRequest;
 import com.fraud.detection.backend.model.dto.response.MlScoreResponse;
+import com.fraud.detection.backend.model.dto.response.MlScoreResult;
 import com.fraud.detection.backend.service.ScoringService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/scoring")
@@ -22,5 +25,15 @@ public class ScoringController {
         return ResponseEntity.ok(
                 scoringService.score(request)
         );
+    }
+
+    @PostMapping("/transactions/{txnId}")
+    public ResponseEntity<MlScoreResult> scoreExistingTransaction(@PathVariable Long txnId) {
+        return ResponseEntity.ok(scoringService.scoreExistingTransaction(txnId));
+    }
+
+    @GetMapping("/metrics")
+    public ResponseEntity<Map<String, Object>> getModelMetrics() {
+        return ResponseEntity.ok(scoringService.getModelMetrics());
     }
 }

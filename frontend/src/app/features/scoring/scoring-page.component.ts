@@ -45,6 +45,21 @@ export class ScoringPageComponent {
     }
   }
 
+  fillSampleDefaults(index: number): void {
+    const group = this.transactions.at(index);
+    if (!group) {
+      return;
+    }
+    const patch: Record<string, number> = {
+      time: 150000,
+      amount: 100
+    };
+    for (const feature of this.featureKeys) {
+      patch[feature] = 0.1;
+    }
+    group.patchValue(patch);
+  }
+
   submit(): void {
     this.errorMessage.set('');
     if (this.form.invalid) {

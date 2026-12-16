@@ -1,0 +1,109 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">ĐÁNH GIÁ MÔ HÌNH ML</span>
+    <h1>Hiệu năng mô hình</h1>
+    <p>So sánh Random Forest (Supervised) và Isolation Forest (Unsupervised) trên tập kiểm thử thời gian.</p>
+  </div>
+  <button type="button" class="button button-secondary" (click)="loadMetrics()" [disabled]="loading()">
+    ↻ Tải lại chỉ số
+  </button>
+</section>
+
+@if (errorMessage()) {
+<div class="alert" role="alert" style="margin-bottom: 1rem;">{{ errorMessage() }}</div>
+}
+
+@if (loading() && !metrics()) {
+<section class="panel empty-state"><strong>Đang tải thông số mô hình từ ML Service…</strong></section>
+} @else if (metrics(); as data) {
+@if (data.dataset_summary; as ds) {
+<section class="dataset-strip">
+  <article class="panel ds-card">
+    <span>Tổng dữ liệu Kaggle</span>
+    <strong>{{ formatInteger(ds.total_transactions) }}</strong>
+  </article>
+  <article class="panel ds-card">
+    <span>Tập Train (80% theo thời gian)</span>
+    <strong>{{ formatInteger(ds.train_transactions) }}</strong>
+    <small>{{ formatInteger(ds.train_fraud) }} gian lận</small>
+  </article>
+  <article class="panel ds-card">
+    <span>Tập Test (20% tương lai)</span>
+    <strong>{{ formatInteger(ds.test_transactions) }}</strong>
+    <small>{{ formatInteger(ds.test_fraud) }} gian lận</small>
+  </article>
+  <article class="panel ds-card">
+    <span>Model đang phục vụ</span>
+    <strong>{{ data.model_version || '—' }}</strong>
+    <small>{{ data.model_loaded ? 'Đã nạp sẵn sàng' : 'Chưa nạp model' }}</small>
+  </article>
+</section>
+}
+
+<section class="models-compare-grid">
+  @if (data.random_forest; as rf) {
+  <article class="panel model-card">
+    <div class="model-head">
+      <div>
+        <span class="eyebrow">SUPERVISED LEARNING</span>
+        <h2>Random Forest</h2>
+      </div>
+      <span class="badge badge-success">Chính thức phân loại</span>
+    </div>
+    <div class="kpi-list">
+      <div><span>Precision</span><strong>{{ formatPercent(rf.precision) }}</strong></div>
+      <div><span>Recall</span><strong>{{ formatPercent(rf.recall) }}</strong></div>
+      <div><span>F1-score</span><strong>{{ formatPercent(rf.f1_score) }}</strong></div>
+      <div><span>ROC-AUC</span><strong>{{ formatPercent(rf.roc_auc) }}</strong></div>
+      <div><span>PR-AUC</span><strong>{{ formatPercent(rf.pr_auc) }}</strong></div>
+    </div>
+
+    <h3>Confusion Matrix (Tập Test)</h3>
+    <div class="cm-grid">
+      <div class="cm-cell cm-tn"><span>True Negative (TN)</span><strong>{{ formatInteger(rf.true_negative) }}</strong></div>
+      <div class="cm-cell cm-fp"><span>False Positive (FP)</span><strong>{{ formatInteger(rf.false_positive) }}</strong></div>
+      <div class="cm-cell cm-fn"><span>False Negative (FN)</span><strong>{{ formatInteger(rf.false_negative) }}</strong></div>
+      <div class="cm-cell cm-tp"><span>True Positive (TP)</span><strong>{{ formatInteger(rf.true_positive) }}</strong></div>
+    </div>
+  </article>
+  }
+
+  @if (data.isolation_forest; as inf) {
+  <article class="panel model-card">
+    <div class="model-head">
+      <div>
+        <span class="eyebrow">UNSUPERVISED LEARNING</span>
+        <h2>Isolation Forest</h2>
+      </div>
+      <span class="badge badge-warning">Đo bất thường bổ trợ</span>
+    </div>
+    <div class="kpi-list">
+      <div><span>Precision</span><strong>{{ formatPercent(inf.precision) }}</strong></div>
+      <div><span>Recall</span><strong>{{ formatPercent(inf.recall) }}</strong></div>
+      <div><span>F1-score</span><strong>{{ formatPercent(inf.f1_score) }}</strong></div>
+      <div><span>ROC-AUC</span><strong>{{ formatPercent(inf.roc_auc) }}</strong></div>
+      <div><span>PR-AUC</span><strong>{{ formatPercent(inf.pr_auc) }}</strong></div>
+    </div>
+
+    <h3>Confusion Matrix (Ngưỡng cảnh báo 0,2%)</h3>
+    <div class="cm-grid">
+      <div class="cm-cell cm-tn"><span>True Negative (TN)</span><strong>{{ formatInteger(inf.true_negative) }}</strong></div>
+      <div class="cm-cell cm-fp"><span>False Positive (FP)</span><strong>{{ formatInteger(inf.false_positive) }}</strong></div>
+      <div class="cm-cell cm-fn"><span>False Negative (FN)</span><strong>{{ formatInteger(inf.false_negative) }}</strong></div>
+      <div class="cm-cell cm-tp"><span>True Positive (TP)</span><strong>{{ formatInteger(inf.true_positive) }}</strong></div>
+    </div>
+  </article>
+  }
+</section>
+
+<section class="charts-grid">
+  <article class="panel chart-card">
+    <h2>So sánh chỉ số hai mô hình (%)</h2>
+    <div class="chart-box"><canvas #comparisonCanvas aria-label="Biểu đồ so sánh mô hình"></canvas></div>
+  </article>
+  <article class="panel chart-card">
+    <h2>Top 10 đặc trưng quan trọng nhất (Random Forest)</h2>
+    <div class="chart-box"><canvas #importanceCanvas aria-label="Biểu đồ mức độ quan trọng đặc trưng"></canvas></div>
+  </article>
+</section>
+}
