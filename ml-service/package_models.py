@@ -17,6 +17,7 @@ from pathlib import Path
 
 import joblib
 import numpy as np
+import pandas as pd
 
 
 # =========================================================
@@ -217,8 +218,9 @@ rf_probability = loaded_package[
     "random_forest"
 ].predict_proba(sample)[0, 1]
 
-# Isolation Forest sử dụng dữ liệu đã scale.
-sample_scaled = loaded_package["scaler"].transform(sample)
+# Isolation Forest sử dụng dữ liệu đã scale (truyền DataFrame có tên cột đúng như lúc fit).
+sample_df = pd.DataFrame(sample, columns=loaded_package["feature_columns"])
+sample_scaled = loaded_package["scaler"].transform(sample_df)
 
 if_score = loaded_package[
     "isolation_forest"

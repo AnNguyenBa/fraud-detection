@@ -4,6 +4,7 @@
     "recall": 0.7066666666666667,
     "f1_score": 0.8217054263565892,
     "pr_auc": 0.8194028453034021,
+    "roc_auc": 0.9574962059287125,
     "threshold": 0.5,
     "true_positive": 53,
     "false_positive": 1,

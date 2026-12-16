@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from scoring import load_model, score_transactions
+from scoring import load_model, load_model_metrics, score_transactions
 
 
 # =========================================================
@@ -113,6 +113,10 @@ class FeatureImportance(BaseModel):
 class ScoreResult(BaseModel):
     anomaly_score: float
     fraud_probability: float
+    is_fraud: bool
+    is_anomaly: bool
+    risk_level: str
+    prediction: str
     top_features: list[FeatureImportance]
     model_version: str
 
@@ -131,14 +135,19 @@ class ScoreResponse(BaseModel):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Đang load Fraud Detection model...")
+    app.state.model_package = None
+    app.state.model_error = None
 
-    # Load model một lần khi service khởi động.
-    app.state.model_package = load_model()
-
-    logger.info(
-        "Load model thành công: %s",
-        app.state.model_package["model_version"],
-    )
+    try:
+        # Load model một lần khi service khởi động.
+        app.state.model_package = load_model()
+        logger.info(
+            "Load model thành công: %s",
+            app.state.model_package["model_version"],
+        )
+    except Exception as error:
+        app.state.model_error = str(error)
+        logger.error("Không thể load model khi khởi động: %s", error)
 
     yield
 
@@ -189,8 +198,24 @@ def verify_api_key(
         )
 
 
+def _require_loaded_model(request: Request):
+    """Đảm bảo model đã được load sẵn sàng trước khi xử lý."""
+    package = getattr(request.app.state, "model_package", None)
+    if package is None:
+        model_error = getattr(
+            request.app.state,
+            "model_error",
+            "Model chưa được load hoặc chưa tồn tại.",
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=f"Model chưa sẵn sàng: {model_error}",
+        )
+    return package
+
+
 # =========================================================
-# 6. HEALTH CHECK
+# 6. HEALTH CHECK & MODEL METRICS
 # =========================================================
 
 @app.get("/health", dependencies=[Depends(verify_api_key)])
@@ -199,11 +224,33 @@ def health_check(request: Request):
     Kiểm tra trạng thái ML Service.
     """
 
-    package = request.app.state.model_package
+    package = _require_loaded_model(request)
 
     return {
         "status": "UP",
         "model_version": package["model_version"],
+        "model_loaded": True,
+    }
+
+
+@app.get("/metrics", dependencies=[Depends(verify_api_key)])
+def model_metrics(request: Request):
+    """
+    Trả về các chỉ số đánh giá của Random Forest và Isolation Forest.
+    """
+    package = getattr(request.app.state, "model_package", None)
+    metrics = load_model_metrics()
+    return {
+        "status": "SUCCESS",
+        "model_loaded": package is not None,
+        "model_version": package["model_version"] if package else None,
+        "random_forest_threshold": (
+            package.get("random_forest_threshold") if package else None
+        ),
+        "isolation_threshold": (
+            package.get("isolation_threshold") if package else None
+        ),
+        **metrics,
     }
 
 
@@ -221,7 +268,7 @@ def score(request: Request, body: ScoreRequest):
     Chấm điểm tối đa 1000 giao dịch trong một request.
     """
 
-    package = request.app.state.model_package
+    package = _require_loaded_model(request)
 
     try:
         # Chuyển Pydantic objects thành list dictionary.

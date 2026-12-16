@@ -18,9 +18,11 @@ import pandas as pd
 from sklearn.ensemble import IsolationForest
 from sklearn.metrics import (
     average_precision_score,
+    roc_auc_score,
     precision_score,
     recall_score,
     f1_score,
+    confusion_matrix,
 )
 
 
@@ -158,6 +160,7 @@ print("\n========== 5. ĐÁNH GIÁ MÔ HÌNH ==========")
 # Đảo dấu vì score_samples càng thấp thì càng bất thường.
 # Average Precision được sử dụng làm chỉ số PR-AUC.
 pr_auc = average_precision_score(y_test, -test_scores)
+roc_auc = roc_auc_score(y_test, -test_scores)
 
 precision = precision_score(
     y_test,
@@ -177,10 +180,23 @@ f1 = f1_score(
     zero_division=0,
 )
 
+tn, fp, fn, tp = confusion_matrix(
+    y_test,
+    y_pred,
+    labels=[0, 1],
+).ravel()
+
 print(f"Precision: {precision:.6f}")
 print(f"Recall:    {recall:.6f}")
 print(f"F1-score:  {f1:.6f}")
 print(f"PR-AUC:    {pr_auc:.6f}")
+print(f"ROC-AUC:   {roc_auc:.6f}")
+
+print("\nConfusion Matrix:")
+print(f"True Positive:  {tp}")
+print(f"False Positive: {fp}")
+print(f"True Negative:  {tn}")
+print(f"False Negative: {fn}")
 
 print(f"Số giao dịch bị cảnh báo: {int(y_pred.sum())}")
 print(f"Số giao dịch gian lận thực tế: {int(np.sum(y_test))}")
@@ -209,9 +225,14 @@ results.to_csv(
 metrics = {
     "model": "IsolationForest",
     "pr_auc": float(pr_auc),
+    "roc_auc": float(roc_auc),
     "precision": float(precision),
     "recall": float(recall),
     "f1_score": float(f1),
+    "true_positive": int(tp),
+    "false_positive": int(fp),
+    "true_negative": int(tn),
+    "false_negative": int(fn),
     "alert_rate": ALERT_RATE,
     "raw_score_threshold": float(threshold),
     "n_estimators": 300,

@@ -87,3 +87,23 @@ def test_invalid_numeric_value(model_package, valid_transaction):
             invalid_transaction,
             model_package,
         )
+
+
+def test_load_model_missing_file():
+    with pytest.raises(FileNotFoundError):
+        load_model("models/does_not_exist.joblib")
+
+
+def test_score_transactions_edge_cases(model_package, valid_transaction):
+    with pytest.raises(ValueError):
+        score_transactions([], model_package)
+
+    with pytest.raises(ValueError):
+        score_transactions("not-a-list", model_package)
+
+    with pytest.raises(ValueError):
+        score_transactions([valid_transaction] * 1001, model_package)
+
+    res = score_transaction(valid_transaction, model_package)
+    assert res["risk_level"] in {"THAP", "TRUNG_BINH", "CAO"}
+    assert res["prediction"] in {"FRAUD", "NORMAL"}

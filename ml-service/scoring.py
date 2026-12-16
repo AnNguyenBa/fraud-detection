@@ -15,6 +15,9 @@ Scoring service cho hệ thống Fraud Detection.
 Không kết nối database.
 """
 
+import csv
+import json
+import os
 from pathlib import Path
 
 import joblib
@@ -28,8 +31,9 @@ import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parent
 
-MODEL_PATH = BASE_DIR / "models" / "fraud_detection_v1.joblib"
-PREPARED_DATA_PATH = BASE_DIR / "outputs" / "prepared_data.joblib"
+DEFAULT_MODEL_PATH = BASE_DIR / "models" / "fraud_detection_v1.joblib"
+OUTPUT_DIR = BASE_DIR / "outputs"
+PREPARED_DATA_PATH = OUTPUT_DIR / "prepared_data.joblib"
 
 MAX_BATCH_SIZE = 1000
 TOP_FEATURE_COUNT = 5
@@ -39,11 +43,21 @@ INPUT_COLUMNS = ["time", "amount"] + [
 ]
 
 
+def resolve_model_path(model_path=None):
+    """Lấy đường dẫn model từ tham số hoặc biến môi trường ML_MODEL_PATH."""
+    if model_path is not None:
+        return Path(model_path)
+    env_path = os.getenv("ML_MODEL_PATH")
+    if env_path and env_path.strip():
+        return Path(env_path.strip())
+    return DEFAULT_MODEL_PATH
+
+
 # =========================================================
 # 2. LOAD MODEL
 # =========================================================
 
-def load_model(model_path=MODEL_PATH):
+def load_model(model_path=None):
     """
     Load model bundle.
 
@@ -51,7 +65,7 @@ def load_model(model_path=MODEL_PATH):
     không load lại model cho từng giao dịch.
     """
 
-    model_path = Path(model_path)
+    model_path = resolve_model_path(model_path)
 
     if not model_path.is_file():
         raise FileNotFoundError(
@@ -134,6 +148,12 @@ def validate_transaction(transaction):
     if missing_columns:
         raise ValueError(
             f"Thiếu các trường: {missing_columns}"
+        )
+
+    extra_columns = sorted(set(transaction.keys()) - set(INPUT_COLUMNS))
+    if extra_columns:
+        raise ValueError(
+            f"Trường không hợp lệ: {extra_columns}"
         )
 
     values = {}
@@ -248,6 +268,21 @@ def scale_features(X_raw, scaler):
 # 6. TÍNH ANOMALY SCORE
 # =========================================================
 
+def _calculate_batch_anomaly_scores(
+    isolation_model,
+    scaler,
+    sorted_train_scores,
+    X_raw_batch,
+):
+    """Tính raw score và anomaly score (0-100) cho cả batch."""
+    X_scaled = scale_features(X_raw_batch, scaler)
+    raw_scores = np.asarray(isolation_model.score_samples(X_scaled), dtype=np.float64)
+    ranks = np.searchsorted(sorted_train_scores, raw_scores, side="right")
+    anomaly_scores = (1.0 - ranks / len(sorted_train_scores)) * 100.0
+    anomaly_scores = np.clip(anomaly_scores, 0.0, 100.0)
+    return raw_scores, anomaly_scores
+
+
 def calculate_anomaly_score(
     isolation_model,
     scaler,
@@ -255,81 +290,74 @@ def calculate_anomaly_score(
     X_raw,
 ):
     """
-    Tính điểm bất thường từ 0 đến 100.
+    Tính điểm bất thường từ 0 đến 100 cho một giao dịch.
 
     Isolation Forest:
     score_samples càng thấp -> càng bất thường.
-
-    Quy đổi:
-    So sánh raw score của giao dịch với phân phối
-    raw score trên tập Train.
-
-    Điểm càng cao -> mức bất thường càng cao.
     """
-
-    X_scaled = scale_features(
-        X_raw,
+    _, anomaly_scores = _calculate_batch_anomaly_scores(
+        isolation_model,
         scaler,
-    )
-
-    raw_score = float(
-        isolation_model.score_samples(X_scaled)[0]
-    )
-
-    rank = np.searchsorted(
         sorted_train_scores,
-        raw_score,
-        side="right",
+        X_raw,
     )
-
-    anomaly_score = (
-        1.0 - rank / len(sorted_train_scores)
-    ) * 100.0
-
-    anomaly_score = float(
-        np.clip(anomaly_score, 0.0, 100.0)
-    )
-
-    return round(anomaly_score, 4)
+    return round(float(anomaly_scores[0]), 4)
 
 
 # =========================================================
 # 7. TÍNH FRAUD PROBABILITY
 # =========================================================
 
+def _calculate_batch_fraud_probabilities(random_forest, X_raw_batch):
+    """Tính xác suất Class = 1 (thang 0-100) cho cả batch."""
+    probabilities = random_forest.predict_proba(X_raw_batch)
+    classes = list(getattr(random_forest, "classes_", [0, 1]))
+    fraud_class_index = classes.index(1) if 1 in classes else 1
+    fraud_probs = np.clip(
+        np.asarray(probabilities[:, fraud_class_index], dtype=np.float64) * 100.0,
+        0.0,
+        100.0,
+    )
+    return fraud_probs
+
+
 def calculate_fraud_probability(
     random_forest,
     X_raw,
 ):
     """
-    Random Forest dự đoán xác suất Class = 1.
-
-    Kết quả trả về theo thang 0-100.
-
-    Lưu ý:
-    predict_proba chưa được calibration.
-    Đây là điểm xác suất mô hình ước lượng,
-    không phải xác suất đã hiệu chỉnh.
+    Random Forest dự đoán xác suất Class = 1 theo thang 0-100.
     """
+    fraud_probs = _calculate_batch_fraud_probabilities(random_forest, X_raw)
+    return round(float(fraud_probs[0]), 4)
 
-    probabilities = random_forest.predict_proba(
-        X_raw
-    )
 
-    fraud_probability = float(
-        probabilities[0, 1]
-    )
+def classify_risk(
+    fraud_probability,
+    anomaly_score,
+    raw_anomaly_score,
+    rf_threshold=0.5,
+    isolation_threshold=-0.65,
+):
+    """Phân loại nhãn dự đoán, bất thường và mức độ rủi ro (THAP/TRUNG_BINH/CAO)."""
+    fraud_threshold_pct = float(rf_threshold) * 100.0
+    is_fraud = bool(fraud_probability >= fraud_threshold_pct)
+    is_anomaly = bool(raw_anomaly_score <= float(isolation_threshold))
 
-    return round(
-        float(
-            np.clip(
-                fraud_probability * 100.0,
-                0.0,
-                100.0,
-            )
-        ),
-        4,
-    )
+    if fraud_probability >= 70.0 or (is_fraud and anomaly_score >= 90.0):
+        risk_level = "CAO"
+    elif fraud_probability >= 30.0 or is_fraud or is_anomaly or anomaly_score >= 95.0:
+        risk_level = "TRUNG_BINH"
+    else:
+        risk_level = "THAP"
+
+    prediction = "FRAUD" if is_fraud else "NORMAL"
+    return {
+        "is_fraud": is_fraud,
+        "is_anomaly": is_anomaly,
+        "risk_level": risk_level,
+        "prediction": prediction,
+    }
 
 
 # =========================================================
@@ -368,38 +396,58 @@ def get_top_features(feature_importances):
 # 9. CHẤM ĐIỂM MỘT GIAO DỊCH
 # =========================================================
 
+def _score_feature_matrix(X_raw_batch, package):
+    """Chấm điểm vectorized cho ma trận (N, 29) giao dịch."""
+    raw_scores, anomaly_scores = _calculate_batch_anomaly_scores(
+        package["isolation_forest"],
+        package["scaler"],
+        package["sorted_train_scores"],
+        X_raw_batch,
+    )
+    fraud_probs = _calculate_batch_fraud_probabilities(
+        package["random_forest"],
+        X_raw_batch,
+    )
+    top_features = get_top_features(package["feature_importances"])
+    rf_threshold = float(package.get("random_forest_threshold", 0.5))
+    isolation_threshold = float(package.get("isolation_threshold", -0.65))
+    model_version = package["model_version"]
+
+    results = []
+    for raw_score, anomaly_val, fraud_val in zip(raw_scores, anomaly_scores, fraud_probs):
+        anomaly_rounded = round(float(anomaly_val), 4)
+        fraud_rounded = round(float(fraud_val), 4)
+        classification = classify_risk(
+            fraud_rounded,
+            anomaly_rounded,
+            float(raw_score),
+            rf_threshold=rf_threshold,
+            isolation_threshold=isolation_threshold,
+        )
+        results.append(
+            {
+                "anomaly_score": anomaly_rounded,
+                "fraud_probability": fraud_rounded,
+                "is_fraud": classification["is_fraud"],
+                "is_anomaly": classification["is_anomaly"],
+                "risk_level": classification["risk_level"],
+                "prediction": classification["prediction"],
+                "top_features": top_features,
+                "model_version": model_version,
+            }
+        )
+    return results
+
+
 def score_transaction(transaction, package):
     """
     Chấm điểm một giao dịch bằng hai mô hình.
     """
-
     X_raw = build_feature_vector(
         transaction,
         package["feature_columns"],
     )
-
-    anomaly_score = calculate_anomaly_score(
-        package["isolation_forest"],
-        package["scaler"],
-        package["sorted_train_scores"],
-        X_raw,
-    )
-
-    fraud_probability = calculate_fraud_probability(
-        package["random_forest"],
-        X_raw,
-    )
-
-    top_features = get_top_features(
-        package["feature_importances"]
-    )
-
-    return {
-        "anomaly_score": anomaly_score,
-        "fraud_probability": fraud_probability,
-        "top_features": top_features,
-        "model_version": package["model_version"],
-    }
+    return _score_feature_matrix(X_raw, package)[0]
 
 
 # =========================================================
@@ -429,23 +477,76 @@ def score_transactions(transactions, package):
             f"Mỗi batch tối đa {MAX_BATCH_SIZE} giao dịch."
         )
 
-    results = []
-
+    feature_vectors = []
     for index, transaction in enumerate(transactions):
         try:
-            result = score_transaction(
+            vector = build_feature_vector(
                 transaction,
-                package,
+                package["feature_columns"],
             )
-
-            results.append(result)
-
+            feature_vectors.append(vector[0])
         except (ValueError, TypeError) as error:
             raise ValueError(
                 f"Giao dịch tại vị trí {index} không hợp lệ: {error}"
             ) from error
 
-    return results
+    X_raw_batch = np.vstack(feature_vectors)
+    return _score_feature_matrix(X_raw_batch, package)
+
+
+# =========================================================
+# 10B. ĐỌC THÔNG TIN ĐÁNH GIÁ MÔ HÌNH
+# =========================================================
+
+def _read_json_if_exists(path):
+    if not path.is_file():
+        return None
+    with open(path, "r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def load_model_metrics(outputs_dir=OUTPUT_DIR):
+    """Đọc các chỉ số đánh giá mô hình và thông tin tập dữ liệu từ outputs/."""
+    outputs_dir = Path(outputs_dir)
+    rf_metrics = _read_json_if_exists(outputs_dir / "random_forest_metrics.json")
+    if_metrics = _read_json_if_exists(outputs_dir / "isolation_forest_metrics.json")
+
+    dataset_summary = None
+    split_path = outputs_dir / "time_split_summary.csv"
+    if split_path.is_file():
+        with open(split_path, "r", encoding="utf-8") as file:
+            rows = list(csv.DictReader(file))
+            if rows:
+                row = rows[0]
+                dataset_summary = {
+                    "total_transactions": int(row["total_transactions"]),
+                    "cutoff_time": float(row["cutoff_time"]),
+                    "train_transactions": int(row["train_transactions"]),
+                    "test_transactions": int(row["test_transactions"]),
+                    "train_fraud": int(row["train_fraud"]),
+                    "test_fraud": int(row["test_fraud"]),
+                    "train_normal": int(row["train_normal"]),
+                    "test_normal": int(row["test_normal"]),
+                }
+
+    feature_importances = []
+    importance_path = outputs_dir / "random_forest_feature_importance.csv"
+    if importance_path.is_file():
+        with open(importance_path, "r", encoding="utf-8") as file:
+            for row in csv.DictReader(file):
+                feature_importances.append(
+                    {
+                        "feature": row["feature"],
+                        "importance": round(float(row["importance"]), 6),
+                    }
+                )
+
+    return {
+        "random_forest": rf_metrics,
+        "isolation_forest": if_metrics,
+        "dataset_summary": dataset_summary,
+        "feature_importances": feature_importances[:10],
+    }
 
 
 # =========================================================

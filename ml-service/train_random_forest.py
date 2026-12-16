@@ -18,6 +18,7 @@ import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import (
     average_precision_score,
+    roc_auc_score,
     precision_score,
     recall_score,
     f1_score,
@@ -155,6 +156,11 @@ pr_auc = average_precision_score(
     fraud_probability,
 )
 
+roc_auc = roc_auc_score(
+    y_test,
+    fraud_probability,
+)
+
 tn, fp, fn, tp = confusion_matrix(
     y_test,
     y_pred,
@@ -165,6 +171,7 @@ print(f"Precision: {precision:.6f}")
 print(f"Recall:    {recall:.6f}")
 print(f"F1-score:  {f1:.6f}")
 print(f"PR-AUC:    {pr_auc:.6f}")
+print(f"ROC-AUC:   {roc_auc:.6f}")
 
 print("\nConfusion Matrix:")
 print(f"True Positive:  {tp}")
@@ -228,6 +235,7 @@ metrics = {
     "recall": float(recall),
     "f1_score": float(f1),
     "pr_auc": float(pr_auc),
+    "roc_auc": float(roc_auc),
     "threshold": CLASSIFICATION_THRESHOLD,
     "true_positive": int(tp),
     "false_positive": int(fp),

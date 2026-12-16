@@ -91,6 +91,11 @@ def test_score_success(client, headers, valid_transaction):
 
     assert 0 <= result["anomaly_score"] <= 100
     assert 0 <= result["fraud_probability"] <= 100
+    assert isinstance(result["is_fraud"], bool)
+    assert isinstance(result["is_anomaly"], bool)
+    assert result["risk_level"] in {"THAP", "TRUNG_BINH", "CAO"}
+    assert result["prediction"] in {"FRAUD", "NORMAL"}
+    assert len(result["top_features"]) == 5
 
 
 def test_score_missing_feature(client, headers, valid_transaction):
@@ -161,3 +166,73 @@ def test_score_missing_api_key(client, valid_transaction):
     )
 
     assert response.status_code == 401
+
+
+def test_score_extra_field_rejected(client, headers, valid_transaction):
+    invalid_transaction = valid_transaction.copy()
+    invalid_transaction["unexpected"] = 1.0
+
+    response = client.post(
+        "/score",
+        headers=headers,
+        json={"transactions": [invalid_transaction]},
+    )
+
+    assert response.status_code == 422
+
+
+def test_score_boolean_and_negative_rejected(client, headers, valid_transaction):
+    bool_txn = valid_transaction.copy()
+    bool_txn["v1"] = True
+    neg_txn = valid_transaction.copy()
+    neg_txn["amount"] = -1.0
+
+    assert (
+        client.post("/score", headers=headers, json={"transactions": [bool_txn]}).status_code
+        == 422
+    )
+    assert (
+        client.post("/score", headers=headers, json={"transactions": [neg_txn]}).status_code
+        == 422
+    )
+
+
+def test_metrics_endpoint_returns_rf_and_if_metrics(client, headers):
+    response = client.get("/metrics", headers=headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "SUCCESS"
+    assert data["model_loaded"] is True
+    assert data["random_forest"]["roc_auc"] > 0.9
+    assert data["random_forest"]["pr_auc"] > 0.8
+    assert data["isolation_forest"]["roc_auc"] > 0.9
+    assert "true_positive" in data["isolation_forest"]
+    assert data["dataset_summary"]["total_transactions"] == 284807
+
+
+def test_missing_model_returns_503(monkeypatch, headers, valid_transaction):
+    monkeypatch.setenv("ML_API_KEY", API_KEY)
+    monkeypatch.setenv("ML_MODEL_PATH", "models/non_existent_model.joblib")
+
+    with TestClient(app) as unready_client:
+        health = unready_client.get("/health", headers=headers)
+        score = unready_client.post(
+            "/score",
+            headers=headers,
+            json={"transactions": [valid_transaction]},
+        )
+
+    assert health.status_code == 503
+    assert score.status_code == 503
+
+
+def test_missing_api_key_config_returns_503(monkeypatch, client, headers, valid_transaction):
+    monkeypatch.delenv("ML_API_KEY", raising=False)
+    response = client.post(
+        "/score",
+        headers=headers,
+        json={"transactions": [valid_transaction]},
+    )
+
+    assert response.status_code == 503
