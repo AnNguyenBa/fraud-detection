@@ -7,6 +7,7 @@ import com.fraud.detection.backend.repository.TxnRepository;
 import com.fraud.detection.backend.repository.TxnScoreRepository;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,6 +36,7 @@ class DashboardServiceTest {
         ));
         when(txnScoreRepository.countLatestFraudTransactions()).thenReturn(5L);
         when(txnScoreRepository.countLatestNormalTransactions()).thenReturn(90L);
+        when(txnScoreRepository.sumLatestRiskTransactionAmount()).thenReturn(new BigDecimal("12500.50"));
         when(alertRepository.count()).thenReturn(5L);
         when(alertRepository.countGroupedByStatus()).thenReturn(List.of(
                 new Object[]{Constant.ALERT_STATUS_NEW, 2L},
@@ -62,6 +64,7 @@ class DashboardServiceTest {
         assertEquals(3L, summary.pendingTransactions());
         assertEquals(2L, summary.errorTransactions());
         assertEquals(5.26, summary.fraudRate());
+        assertEquals(new BigDecimal("12500.50"), summary.totalRiskTransactionAmount());
         assertEquals(5L, summary.totalAlerts());
         assertEquals(3L, summary.openAlerts());
         assertEquals(2, summary.timeSeries().size());

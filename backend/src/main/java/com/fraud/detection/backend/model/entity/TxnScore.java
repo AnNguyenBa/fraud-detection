@@ -61,6 +61,22 @@ public class TxnScore {
     @Column(name = "PREDICTION", length = 20)
     private String prediction;
 
+    @Column(name = "THRESHOLD_USED", precision = 7, scale = 6)
+    private BigDecimal thresholdUsed;
+
+    @Column(name = "LATENCY_MS", precision = 10, scale = 3)
+    private BigDecimal latencyMs;
+
+    @Column(name = "CORRELATION_ID", length = 64)
+    private String correlationId;
+
+    @Column(name = "EXPLANATION_METHOD", length = 40)
+    private String explanationMethod;
+
+    @Lob
+    @Column(name = "LOCAL_EXPLANATIONS")
+    private String localExplanations;
+
     @Lob
     @Column(name = "TOP_FEATURES")
     private String topFeatures;

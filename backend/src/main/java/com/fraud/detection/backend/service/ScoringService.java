@@ -4,6 +4,7 @@ import com.fraud.detection.backend.common.Constant;
 import com.fraud.detection.backend.exception.MlServiceException;
 import com.fraud.detection.backend.exception.ResourceNotFoundException;
 import com.fraud.detection.backend.model.dto.request.MlScoreRequest;
+import com.fraud.detection.backend.model.dto.response.LocalExplanationFeature;
 import com.fraud.detection.backend.model.dto.response.MlScoreFeature;
 import com.fraud.detection.backend.model.dto.response.MlScoreResponse;
 import com.fraud.detection.backend.model.dto.response.MlScoreResult;
@@ -38,6 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class ScoringService {
@@ -53,6 +55,7 @@ public class ScoringService {
     private final ModelVersionRepository modelVersionRepository;
     private final ScoreRuleHitRepository scoreRuleHitRepository;
     private final AlertRepository alertRepository;
+    private final ExperimentService experimentService;
     private final TransactionOperations transactionOperations;
     private final ObjectMapper objectMapper;
 
@@ -64,6 +67,7 @@ public class ScoringService {
             ModelVersionRepository modelVersionRepository,
             ScoreRuleHitRepository scoreRuleHitRepository,
             AlertRepository alertRepository,
+            ExperimentService experimentService,
             PlatformTransactionManager transactionManager
     ) {
         this(
@@ -73,6 +77,7 @@ public class ScoringService {
                 modelVersionRepository,
                 scoreRuleHitRepository,
                 alertRepository,
+                experimentService,
                 createRequiresNewTemplate(transactionManager),
                 new ObjectMapper()
         );
@@ -88,12 +93,37 @@ public class ScoringService {
             TransactionOperations transactionOperations,
             ObjectMapper objectMapper
     ) {
+        this(
+                mlScoringClient,
+                txnRepository,
+                txnScoreRepository,
+                modelVersionRepository,
+                scoreRuleHitRepository,
+                alertRepository,
+                null,
+                transactionOperations,
+                objectMapper
+        );
+    }
+
+    ScoringService(
+            MlScoringClient mlScoringClient,
+            TxnRepository txnRepository,
+            TxnScoreRepository txnScoreRepository,
+            ModelVersionRepository modelVersionRepository,
+            ScoreRuleHitRepository scoreRuleHitRepository,
+            AlertRepository alertRepository,
+            ExperimentService experimentService,
+            TransactionOperations transactionOperations,
+            ObjectMapper objectMapper
+    ) {
         this.mlScoringClient = mlScoringClient;
         this.txnRepository = txnRepository;
         this.txnScoreRepository = txnScoreRepository;
         this.modelVersionRepository = modelVersionRepository;
         this.scoreRuleHitRepository = scoreRuleHitRepository;
         this.alertRepository = alertRepository;
+        this.experimentService = experimentService;
         this.transactionOperations = transactionOperations;
         this.objectMapper = objectMapper;
     }
@@ -130,16 +160,26 @@ public class ScoringService {
     }
 
     private MlScoreResponse scoreSavedTransactions(List<Txn> savedTxns, MlScoreRequest request) {
+        String correlationId = UUID.randomUUID().toString();
+        String routingKey = savedTxns.isEmpty() || savedTxns.get(0).getId() == null
+                ? correlationId
+                : String.valueOf(savedTxns.get(0).getId());
+        String targetVersion = experimentService != null
+                ? experimentService.resolveTargetModelVersion(routingKey)
+                : null;
+
         MlScoreResponse rawResponse;
         try {
-            rawResponse = mlScoringClient.score(request);
+            rawResponse = (targetVersion == null)
+                    ? mlScoringClient.score(request)
+                    : mlScoringClient.score(request, targetVersion, correlationId);
             validateResponse(rawResponse, savedTxns.size());
         } catch (RuntimeException ex) {
             markTransactionsFailed(savedTxns);
             throw ex;
         }
 
-        return transactionOperations.execute(status -> persistScoringResults(savedTxns, rawResponse));
+        return transactionOperations.execute(status -> persistScoringResults(savedTxns, rawResponse, correlationId));
     }
 
     private List<Txn> persistPendingTransactions(List<Map<String, Object>> transactions) {
@@ -164,10 +204,20 @@ public class ScoringService {
         }
     }
 
-    private MlScoreResponse persistScoringResults(List<Txn> savedTxns, MlScoreResponse rawResponse) {
+    private MlScoreResponse persistScoringResults(
+            List<Txn> savedTxns,
+            MlScoreResponse rawResponse,
+            String fallbackCorrelationId
+    ) {
         ModelVersion modelVersion = resolveModelVersion(rawResponse.modelVersion());
         LocalDateTime now = LocalDateTime.now();
         List<MlScoreResult> enrichedResults = new ArrayList<>(savedTxns.size());
+        String effectiveCorrelationId = (rawResponse.correlationId() != null && !rawResponse.correlationId().isBlank())
+                ? rawResponse.correlationId()
+                : fallbackCorrelationId;
+        BigDecimal batchLatency = rawResponse.latencyMs() != null
+                ? BigDecimal.valueOf(rawResponse.latencyMs()).setScale(3, RoundingMode.HALF_UP)
+                : null;
 
         for (int i = 0; i < savedTxns.size(); i++) {
             Txn txn = savedTxns.get(i);
@@ -183,6 +233,13 @@ public class ScoringService {
             String prediction = (raw.prediction() != null && !raw.prediction().isBlank())
                     ? raw.prediction()
                     : (isFraud ? Constant.PREDICTION_FRAUD : Constant.PREDICTION_NORMAL);
+            Double resolvedThreshold = raw.thresholdUsed() != null
+                    ? raw.thresholdUsed()
+                    : rawResponse.thresholdUsed();
+            List<LocalExplanationFeature> localExplanations = raw.localExplanations() != null
+                    ? raw.localExplanations()
+                    : List.of();
+            String explanationMethod = raw.explanationMethod();
 
             List<RuleEvaluationHit> ruleHits = evaluateRules(txn, isFraud, isAnomaly);
             BigDecimal ruleScore = calculateRuleScore(ruleHits);
@@ -204,6 +261,13 @@ public class ScoringService {
             txnScore.setIsFraud(isFraud ? 1 : 0);
             txnScore.setIsAnomaly(isAnomaly ? 1 : 0);
             txnScore.setPrediction(prediction);
+            txnScore.setThresholdUsed(resolvedThreshold != null
+                    ? BigDecimal.valueOf(resolvedThreshold).setScale(6, RoundingMode.HALF_UP)
+                    : null);
+            txnScore.setLatencyMs(batchLatency);
+            txnScore.setCorrelationId(effectiveCorrelationId);
+            txnScore.setExplanationMethod(explanationMethod);
+            txnScore.setLocalExplanations(serializeJson(localExplanations));
             txnScore.setTopFeatures(serializeTopFeatures(raw.topFeatures()));
             txnScore.setScoredAt(now);
 
@@ -244,7 +308,10 @@ public class ScoringService {
                     isAnomaly,
                     riskLevel,
                     prediction,
+                    resolvedThreshold,
                     raw.topFeatures(),
+                    localExplanations,
+                    explanationMethod,
                     raw.modelVersion(),
                     txn.getId(),
                     savedScore.getId(),
@@ -259,6 +326,9 @@ public class ScoringService {
                 rawResponse.status(),
                 enrichedResults.size(),
                 rawResponse.modelVersion(),
+                rawResponse.thresholdUsed(),
+                effectiveCorrelationId,
+                rawResponse.latencyMs(),
                 enrichedResults
         );
     }
@@ -355,10 +425,14 @@ public class ScoringService {
     }
 
     private String serializeTopFeatures(List<MlScoreFeature> topFeatures) {
+        return serializeJson(topFeatures == null ? List.of() : topFeatures);
+    }
+
+    private String serializeJson(Object value) {
         try {
-            return objectMapper.writeValueAsString(topFeatures == null ? List.of() : topFeatures);
+            return objectMapper.writeValueAsString(value == null ? List.of() : value);
         } catch (JacksonException ex) {
-            logger.warn("Không thể serialize top_features sang JSON", ex);
+            logger.warn("Không thể serialize dữ liệu sang JSON", ex);
             return "[]";
         }
     }

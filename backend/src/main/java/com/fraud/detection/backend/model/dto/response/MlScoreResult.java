@@ -25,8 +25,17 @@ public record MlScoreResult(
 
         String prediction,
 
+        @JsonProperty("threshold_used")
+        Double thresholdUsed,
+
         @JsonProperty("top_features")
         List<MlScoreFeature> topFeatures,
+
+        @JsonProperty("local_explanations")
+        List<LocalExplanationFeature> localExplanations,
+
+        @JsonProperty("explanation_method")
+        String explanationMethod,
 
         @JsonProperty("model_version")
         String modelVersion,
@@ -63,7 +72,10 @@ public record MlScoreResult(
                 null,
                 null,
                 null,
+                null,
                 topFeatures,
+                List.of(),
+                null,
                 modelVersion,
                 null,
                 null,
@@ -71,6 +83,43 @@ public record MlScoreResult(
                 null,
                 null,
                 null
+        );
+    }
+
+    public MlScoreResult(
+            Double anomalyScore,
+            Double fraudProbability,
+            Boolean isFraud,
+            Boolean isAnomaly,
+            String riskLevel,
+            String prediction,
+            List<MlScoreFeature> topFeatures,
+            String modelVersion,
+            Long txnId,
+            Long scoreId,
+            Long alertId,
+            BigDecimal ruleScore,
+            BigDecimal finalScore,
+            LocalDateTime scoredAt
+    ) {
+        this(
+                anomalyScore,
+                fraudProbability,
+                isFraud,
+                isAnomaly,
+                riskLevel,
+                prediction,
+                null,
+                topFeatures,
+                List.of(),
+                null,
+                modelVersion,
+                txnId,
+                scoreId,
+                alertId,
+                ruleScore,
+                finalScore,
+                scoredAt
         );
     }
 }

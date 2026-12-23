@@ -15,7 +15,12 @@ public record TransactionScoreSummaryResponse(
         boolean isFraud,
         boolean isAnomaly,
         String prediction,
+        BigDecimal thresholdUsed,
+        BigDecimal latencyMs,
+        String correlationId,
+        String explanationMethod,
         List<MlScoreFeature> topFeatures,
+        List<LocalExplanationFeature> localExplanations,
         List<RuleHitResponse> ruleHits,
         LocalDateTime scoredAt
 ) {

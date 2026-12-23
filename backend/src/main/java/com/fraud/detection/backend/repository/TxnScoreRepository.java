@@ -4,6 +4,7 @@ import com.fraud.detection.backend.model.entity.TxnScore;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -50,4 +51,39 @@ public interface TxnScoreRepository
               and s.riskLevel <> 'CAO'
             """)
     long countLatestNormalTransactions();
+
+    @Query("""
+            select coalesce(sum(s.txn.amount), 0)
+            from TxnScore s
+            where s.id = (select max(s2.id) from TxnScore s2 where s2.txn.id = s.txn.id)
+              and (s.isFraud = 1 or s.riskLevel in ('CAO', 'TRUNG_BINH'))
+            """)
+    BigDecimal sumLatestRiskTransactionAmount();
+
+    @Query("""
+            select s.modelVersion.version,
+                   count(s),
+                   coalesce(sum(case when s.isFraud = 1 then 1 else 0 end), 0),
+                   coalesce(sum(case when s.riskLevel = 'CAO' then 1 else 0 end), 0),
+                   avg(s.fraudProbability),
+                   avg(s.anomalyScore),
+                   avg(s.latencyMs)
+            from TxnScore s
+            group by s.modelVersion.version
+            order by s.modelVersion.version
+            """)
+    List<Object[]> aggregateStatsByModelVersion();
+
+    @Query("""
+            select s.modelVersion.version,
+                   count(s),
+                   coalesce(sum(case when s.txn.classLabel = 1 and s.isFraud = 1 then 1 else 0 end), 0),
+                   coalesce(sum(case when s.txn.classLabel = 0 and s.isFraud = 1 then 1 else 0 end), 0),
+                   coalesce(sum(case when s.txn.classLabel = 1 and (s.isFraud is null or s.isFraud = 0) then 1 else 0 end), 0),
+                   coalesce(sum(case when s.txn.classLabel = 0 and (s.isFraud is null or s.isFraud = 0) then 1 else 0 end), 0)
+            from TxnScore s
+            where s.txn.classLabel is not null
+            group by s.modelVersion.version
+            """)
+    List<Object[]> aggregateLabeledConfusionByModelVersion();
 }

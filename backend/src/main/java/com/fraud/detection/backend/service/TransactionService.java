@@ -8,6 +8,7 @@ import com.fraud.detection.backend.model.dto.request.MlScoreRequest;
 import com.fraud.detection.backend.model.dto.request.TransactionCreateRequest;
 import com.fraud.detection.backend.model.dto.response.AlertReviewResponse;
 import com.fraud.detection.backend.model.dto.response.AlertSummaryResponse;
+import com.fraud.detection.backend.model.dto.response.LocalExplanationFeature;
 import com.fraud.detection.backend.model.dto.response.MlScoreFeature;
 import com.fraud.detection.backend.model.dto.response.MlScoreResponse;
 import com.fraud.detection.backend.model.dto.response.PagedResponse;
@@ -267,7 +268,12 @@ public class TransactionService {
                 isFraud,
                 isAnomaly,
                 prediction,
+                score.getThresholdUsed(),
+                score.getLatencyMs(),
+                score.getCorrelationId(),
+                score.getExplanationMethod(),
                 deserializeTopFeatures(score.getTopFeatures()),
+                deserializeLocalExplanations(score.getLocalExplanations()),
                 hitDtos,
                 score.getScoredAt()
         );
@@ -376,6 +382,18 @@ public class TransactionService {
         }
         try {
             return objectMapper.readValue(topFeaturesJson, new TypeReference<>() {
+            });
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
+    private List<LocalExplanationFeature> deserializeLocalExplanations(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {
             });
         } catch (Exception ex) {
             return List.of();

@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -103,6 +104,11 @@ public class DashboardService {
                 })
                 .toList();
 
+        BigDecimal totalRiskAmount = txnScoreRepository.sumLatestRiskTransactionAmount();
+        if (totalRiskAmount == null) {
+            totalRiskAmount = BigDecimal.ZERO;
+        }
+
         return new DashboardSummaryResponse(
                 totalTransactions,
                 lowRiskTransactions,
@@ -111,6 +117,7 @@ public class DashboardService {
                 pendingTransactions,
                 errorTransactions,
                 fraudRate,
+                totalRiskAmount,
                 totalAlerts,
                 openAlerts,
                 alertsByStatus,

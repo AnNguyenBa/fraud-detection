@@ -1,10 +1,10 @@
-
 package com.fraud.detection.backend.service;
 
 import com.fraud.detection.backend.exception.MlServiceException;
 import com.fraud.detection.backend.model.dto.request.MlScoreRequest;
 import com.fraud.detection.backend.model.dto.response.MlScoreResponse;
-
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
@@ -14,8 +14,6 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.net.SocketTimeoutException;
 import java.util.LinkedHashMap;
@@ -46,7 +44,14 @@ public class MlScoringClient {
     }
 
     public MlScoreResponse score(MlScoreRequest request) {
+        return score(request, null, null);
+    }
 
+    public MlScoreResponse score(
+            MlScoreRequest request,
+            String targetModelVersion,
+            String correlationId
+    ) {
         if (request == null
                 || request.transactions() == null
                 || request.transactions().isEmpty()) {
@@ -61,16 +66,23 @@ public class MlScoringClient {
                     request.transactions().stream()
                             .map(this::toTransactionPayload)
                             .toList();
-            MlScoreResponse response = restClient.post()
+
+            RestClient.RequestBodySpec spec = restClient.post()
                     .uri("/score")
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
-                    .header("X-API-Key", apiKey)
-                    .body(Map.of("transactions", transactions))
+                    .header("X-API-Key", apiKey);
+
+            if (targetModelVersion != null && !targetModelVersion.isBlank()) {
+                spec = spec.header("X-Model-Version", targetModelVersion.trim());
+            }
+            if (correlationId != null && !correlationId.isBlank()) {
+                spec = spec.header("X-Correlation-ID", correlationId.trim());
+            }
+
+            return spec.body(Map.of("transactions", transactions))
                     .retrieve()
                     .body(MlScoreResponse.class);
-
-            return response;
         } catch (ResourceAccessException ex) {
             throw mapConnectionException(ex);
         } catch (RestClientResponseException ex) {
@@ -90,9 +102,42 @@ public class MlScoringClient {
     }
 
     public Map<String, Object> getMetrics() {
+        return getMap("/metrics", "Không thể lấy thông số mô hình từ ML Service");
+    }
+
+    public Map<String, Object> getRegistry() {
+        return getMap("/registry", "Không thể lấy danh sách phiên bản mô hình từ ML Service");
+    }
+
+    public Map<String, Object> promoteModel(String version, String reason) {
+        return postMap(
+                "/registry/promote",
+                Map.of("version", version, "reason", reason == null ? "" : reason),
+                "Không thể kích hoạt phiên bản mô hình trên ML Service"
+        );
+    }
+
+    public Map<String, Object> rollbackModel(String version, String reason) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (version != null && !version.isBlank()) {
+            body.put("version", version.trim());
+        }
+        body.put("reason", reason == null ? "" : reason);
+        return postMap(
+                "/registry/rollback",
+                body,
+                "Không thể rollback phiên bản mô hình trên ML Service"
+        );
+    }
+
+    public Map<String, Object> getMonitoringSummary() {
+        return getMap("/monitoring/summary", "Không thể lấy dữ liệu giám sát từ ML Service");
+    }
+
+    private Map<String, Object> getMap(String uri, String errorMessage) {
         try {
             return restClient.get()
-                    .uri("/metrics")
+                    .uri(uri)
                     .accept(MediaType.APPLICATION_JSON)
                     .header("X-API-Key", apiKey)
                     .retrieve()
@@ -101,18 +146,33 @@ public class MlScoringClient {
         } catch (ResourceAccessException ex) {
             throw mapConnectionException(ex);
         } catch (RestClientResponseException ex) {
-            logger.warn("ML Service /metrics returned HTTP status {}",
-                    ex.getStatusCode().value());
-            throw new MlServiceException(
-                    "Không thể lấy thông số mô hình từ ML Service",
-                    HttpStatus.BAD_GATEWAY
-            );
+            logger.warn("ML Service {} returned HTTP status {}", uri, ex.getStatusCode().value());
+            throw new MlServiceException(errorMessage, HttpStatus.BAD_GATEWAY);
         } catch (RestClientException ex) {
-            logger.warn("ML Service /metrics response could not be processed");
-            throw new MlServiceException(
-                    "Không thể xử lý phản hồi thông số mô hình từ ML Service",
-                    HttpStatus.BAD_GATEWAY
-            );
+            logger.warn("ML Service {} response could not be processed", uri);
+            throw new MlServiceException(errorMessage, HttpStatus.BAD_GATEWAY);
+        }
+    }
+
+    private Map<String, Object> postMap(String uri, Map<String, Object> payload, String errorMessage) {
+        try {
+            return restClient.post()
+                    .uri(uri)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .header("X-API-Key", apiKey)
+                    .body(payload)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {
+                    });
+        } catch (ResourceAccessException ex) {
+            throw mapConnectionException(ex);
+        } catch (RestClientResponseException ex) {
+            logger.warn("ML Service {} returned HTTP status {}", uri, ex.getStatusCode().value());
+            throw new MlServiceException(errorMessage, HttpStatus.BAD_GATEWAY);
+        } catch (RestClientException ex) {
+            logger.warn("ML Service {} response could not be processed", uri);
+            throw new MlServiceException(errorMessage, HttpStatus.BAD_GATEWAY);
         }
     }
 

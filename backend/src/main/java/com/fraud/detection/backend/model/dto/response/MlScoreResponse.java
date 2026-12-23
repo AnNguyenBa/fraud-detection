@@ -13,7 +13,24 @@ public record MlScoreResponse(
         @JsonProperty("model_version")
         String modelVersion,
 
+        @JsonProperty("threshold_used")
+        Double thresholdUsed,
+
+        @JsonProperty("correlation_id")
+        String correlationId,
+
+        @JsonProperty("latency_ms")
+        Double latencyMs,
+
         List<MlScoreResult> results
 
 ) {
+    public MlScoreResponse(
+            String status,
+            Integer total,
+            String modelVersion,
+            List<MlScoreResult> results
+    ) {
+        this(status, total, modelVersion, null, null, null, results);
+    }
 }

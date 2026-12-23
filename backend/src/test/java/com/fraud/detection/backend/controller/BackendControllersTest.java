@@ -8,6 +8,9 @@ import com.fraud.detection.backend.model.dto.response.MlScoreResponse;
 import com.fraud.detection.backend.model.dto.response.MlScoreResult;
 import com.fraud.detection.backend.service.AlertService;
 import com.fraud.detection.backend.service.DashboardService;
+import com.fraud.detection.backend.service.ExperimentService;
+import com.fraud.detection.backend.service.MlScoringClient;
+import com.fraud.detection.backend.service.MonitoringService;
 import com.fraud.detection.backend.service.ReviewService;
 import com.fraud.detection.backend.service.ScoringService;
 import com.fraud.detection.backend.service.TransactionService;
@@ -113,5 +116,35 @@ class BackendControllersTest {
                         .content(txJson.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCESS"));
+    }
+
+    @Test
+    void monitoringAndModelControllersReturnExpectedPayloads() throws Exception {
+        MonitoringService monitoringService = mock(MonitoringService.class);
+        when(monitoringService.getSummary()).thenReturn(Map.of(
+                "total_transactions_analyzed", 12,
+                "hasGroundTruthLabels", false
+        ));
+        MockMvc monitoringMvc = MockMvcBuilders.standaloneSetup(new MonitoringController(monitoringService))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+        monitoringMvc.perform(get("/api/monitoring/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total_transactions_analyzed").value(12));
+
+        MlScoringClient mlClient = mock(MlScoringClient.class);
+        ExperimentService experimentService = mock(ExperimentService.class);
+        when(mlClient.getRegistry()).thenReturn(Map.of("active_version", "v1"));
+        when(experimentService.getExperimentOverview()).thenReturn(Map.of("statisticallyReady", false));
+
+        MockMvc modelMvc = MockMvcBuilders.standaloneSetup(new ModelAdminController(mlClient, experimentService))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+        modelMvc.perform(get("/api/models/registry"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active_version").value("v1"));
+        modelMvc.perform(get("/api/models/ab-experiment"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statisticallyReady").value(false));
     }
 }
