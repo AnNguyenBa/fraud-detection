@@ -1,4 +1,4 @@
-lsnrctl statusimport { Observable } from 'rxjs';
+import { Observable } from 'rxjs';
 import {
   AlertDetail,
   AlertQuery,

@@ -68,6 +68,15 @@ export const routes: Routes = [
           ),
         canActivate: [roleGuard],
         data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
+      },
+      {
+        path: 'monitoring',
+        loadComponent: () =>
+          import('./features/monitoring/monitoring-page.component').then(
+            (module) => module.MonitoringPageComponent
+          ),
+        canActivate: [roleGuard],
+        data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
       }
     ]
   },

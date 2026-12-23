@@ -52,19 +52,19 @@
 
 <section class="submetrics-row">
   <article class="panel mini-stat">
+    <span>Tổng giá trị giao dịch rủi ro</span>
+    <strong>{{ formatNumber(data.totalRiskTransactionAmount ?? 0) }}</strong>
+    <small>Tổng Amount thuộc nhóm TRUNG BÌNH &amp; CAO</small>
+  </article>
+  <article class="panel mini-stat">
     <span>Cảnh báo gian lận</span>
     <strong>{{ formatInteger(data.totalAlerts) }}</strong>
     <small>Đang mở: {{ formatInteger(data.openAlerts) }} (Mới: {{ formatInteger(data.alertsByStatus['MOI'] || 0) }})</small>
   </article>
   <article class="panel mini-stat">
-    <span>Lỗi chấm điểm</span>
-    <strong>{{ formatInteger(data.errorTransactions) }}</strong>
-    <small>Giao dịch lưu ở trạng thái LOI_CHAM</small>
-  </article>
-  <article class="panel mini-stat">
     <span>Tỷ lệ gian lận thực tế</span>
     <strong>{{ formatNumber(data.fraudRate) }}%</strong>
-    <small>Tính trên số giao dịch đã chấm điểm</small>
+    <small>Lỗi chấm: {{ formatInteger(data.errorTransactions) }} · Chờ: {{ formatInteger(data.pendingTransactions) }}</small>
   </article>
 </section>
 

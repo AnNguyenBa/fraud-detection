@@ -184,6 +184,20 @@
         <div><span>Mức rủi ro</span><span class="badge" [class]="riskBadgeClass(score.riskLevel)">{{ riskLabel(score.riskLevel) }}</span></div>
       </div>
 
+      @if (score.localExplanations?.length) {
+      <h4>Giải thích cục bộ SHAP ({{ score.explanationMethod || 'SHAP' }})</h4>
+      <ul class="rule-list">
+        @for (exp of score.localExplanations; track exp.feature) {
+        <li>
+          <strong>{{ exp.feature }}</strong> (giá trị={{ formatNumber(exp.value, 4) }}) →
+          <span [style.color]="exp.shap_value >= 0 ? 'var(--red)' : 'var(--green)'">
+            {{ exp.shap_value >= 0 ? '+' : '' }}{{ formatNumber(exp.shap_value, 4) }}
+          </span>
+        </li>
+        }
+      </ul>
+      }
+
       @if (score.ruleHits.length > 0) {
       <h4>Luật nghiệp vụ kích hoạt</h4>
       <ul class="rule-list">

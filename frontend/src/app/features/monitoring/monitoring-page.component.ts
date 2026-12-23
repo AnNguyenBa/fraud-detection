@@ -1,0 +1,159 @@
+import {
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  inject,
+  signal
+} from '@angular/core';
+import {
+  BarController,
+  BarElement,
+  CategoryScale,
+  Chart,
+  DoughnutController,
+  ArcElement,
+  Legend,
+  LinearScale,
+  Tooltip
+} from 'chart.js';
+import { finalize } from 'rxjs';
+import { MonitoringSummaryResponse } from '../../core/api.models';
+import { formatDateTime, formatInteger, formatNumber, formatPercent } from '../../core/formatters';
+import { httpErrorMessage } from '../../core/http-error-message';
+import { ModelPlatformService } from '../../core/model-platform.service';
+
+Chart.register(
+  ArcElement,
+  BarController,
+  BarElement,
+  CategoryScale,
+  DoughnutController,
+  Legend,
+  LinearScale,
+  Tooltip
+);
+
+@Component({
+  selector: 'app-monitoring-page',
+  standalone: true,
+  templateUrl: './monitoring-page.component.html',
+  styleUrl: './monitoring-page.component.scss'
+})
+export class MonitoringPageComponent implements OnInit, OnDestroy {
+  private readonly platformService = inject(ModelPlatformService);
+
+  @ViewChild('probDistCanvas') probDistCanvas?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('riskDistCanvas') riskDistCanvas?: ElementRef<HTMLCanvasElement>;
+
+  readonly loading = signal(true);
+  readonly errorMessage = signal('');
+  readonly summary = signal<MonitoringSummaryResponse | null>(null);
+
+  readonly formatInteger = formatInteger;
+  readonly formatNumber = formatNumber;
+  readonly formatPercent = formatPercent;
+  readonly formatDateTime = formatDateTime;
+
+  private charts: Chart[] = [];
+
+  ngOnInit(): void {
+    this.loadSummary();
+  }
+
+  ngOnDestroy(): void {
+    this.destroyCharts();
+  }
+
+  loadSummary(): void {
+    this.loading.set(true);
+    this.errorMessage.set('');
+
+    this.platformService
+      .getMonitoringSummary()
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: (response) => {
+          this.summary.set(response);
+          setTimeout(() => this.renderCharts(response), 0);
+        },
+        error: (error: unknown) => this.errorMessage.set(httpErrorMessage(error))
+      });
+  }
+
+  driftBadgeClass(status: string): string {
+    switch (status) {
+      case 'NO_DRIFT':
+        return 'badge-success';
+      case 'MODERATE_DRIFT':
+        return 'badge-warning';
+      case 'SIGNIFICANT_DRIFT':
+        return 'badge-danger';
+      default:
+        return 'badge-info';
+    }
+  }
+
+  private destroyCharts(): void {
+    for (const chart of this.charts) {
+      chart.destroy();
+    }
+    this.charts = [];
+  }
+
+  private renderCharts(data: MonitoringSummaryResponse): void {
+    this.destroyCharts();
+
+    if (this.probDistCanvas && data.probability_distribution?.length) {
+      this.charts.push(
+        new Chart(this.probDistCanvas.nativeElement, {
+          type: 'bar',
+          data: {
+            labels: data.probability_distribution.map((b) => b.bucket),
+            datasets: [
+              {
+                label: 'Số giao dịch',
+                data: data.probability_distribution.map((b) => b.count),
+                backgroundColor: '#205da8',
+                borderRadius: 4
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+          }
+        })
+      );
+    }
+
+    const r = data.risk_level_distribution || {};
+    const totalRisk = (r['THAP'] || 0) + (r['TRUNG_BINH'] || 0) + (r['CAO'] || 0);
+    if (this.riskDistCanvas && totalRisk > 0) {
+      this.charts.push(
+        new Chart(this.riskDistCanvas.nativeElement, {
+          type: 'doughnut',
+          data: {
+            labels: ['THẤP', 'TRUNG BÌNH', 'CAO'],
+            datasets: [
+              {
+                data: [r['THAP'] || 0, r['TRUNG_BINH'] || 0, r['CAO'] || 0],
+                backgroundColor: ['#238263', '#bc7b19', '#c33f4b'],
+                borderWidth: 0
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '66%',
+            plugins: { legend: { position: 'bottom' } }
+          }
+        })
+      );
+    }
+  }
+}

@@ -47,8 +47,13 @@
       <strong>{{ predictionLabel(item.result.prediction) }} · {{ riskLabel(item.result.risk_level) }}</strong>
     </div>
     <div>
-      <span>Điểm tổng hợp (Final Score)</span>
-      <strong>{{ item.result.final_score !== null && item.result.final_score !== undefined ? formatNumber(item.result.final_score) + '/100' : '—' }}</strong>
+      <span>Điểm tổng hợp &amp; Ngưỡng</span>
+      <strong>
+        {{ item.result.final_score !== null && item.result.final_score !== undefined ? formatNumber(item.result.final_score) + '/100' : '—' }}
+        @if (item.result.threshold_used !== null && item.result.threshold_used !== undefined) {
+        (thr {{ formatNumber(item.result.threshold_used, 4) }})
+        }
+      </strong>
     </div>
     <div>
       <span>Mã lưu trữ</span>
@@ -64,6 +69,23 @@
       </strong>
     </div>
   </div>
+
+  @if (item.result.local_explanations?.length) {
+  <section class="local-explain-box" aria-label="Giải thích cục bộ SHAP">
+    <div class="local-explain-head">
+      <strong>Giải thích cục bộ cho giao dịch này ({{ item.result.explanation_method || 'SHAP' }})</strong>
+      <small>Đóng góp riêng của từng đặc trưng vào xác suất gian lận</small>
+    </div>
+    <div class="local-explain-grid">
+      @for (exp of item.result.local_explanations; track exp.feature) {
+      <div class="local-chip" [class.risk-up]="exp.shap_value >= 0" [class.risk-down]="exp.shap_value < 0">
+        <span>{{ exp.feature }} = {{ formatNumber(exp.value, 4) }}</span>
+        <strong>{{ exp.shap_value >= 0 ? '+' : '' }}{{ formatNumber(exp.shap_value, 4) }}</strong>
+      </div>
+      }
+    </div>
+  </section>
+  }
 
   <details class="input-details">
     <summary>Xem dữ liệu đầu vào <span>V1–V28</span></summary>

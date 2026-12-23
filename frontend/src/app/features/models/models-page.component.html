@@ -1,109 +1,278 @@
 <section class="page-heading">
   <div>
-    <span class="eyebrow">ĐÁNH GIÁ MÔ HÌNH ML</span>
-    <h1>Hiệu năng mô hình</h1>
-    <p>So sánh Random Forest (Supervised) và Isolation Forest (Unsupervised) trên tập kiểm thử thời gian.</p>
+    <span class="eyebrow">AI / ML PLATFORM · REGISTRY &amp; COMPARISON</span>
+    <h1>Quản lý mô hình &amp; A/B Testing</h1>
+    <p>So sánh 5 thuật toán trên Validation/Test, quản lý phiên bản MLflow Registry và phân luồng A/B.</p>
   </div>
-  <button type="button" class="button button-secondary" (click)="loadMetrics()" [disabled]="loading()">
-    ↻ Tải lại chỉ số
-  </button>
+  <div class="heading-actions">
+    @if (isManager() && registry()?.previous_version) {
+    <button type="button" class="button button-secondary" (click)="rollback()" [disabled]="actionLoading()">
+      ↺ Rollback ({{ registry()?.previous_version }})
+    </button>
+    }
+    <button type="button" class="button button-secondary" (click)="loadAll()" [disabled]="loading()">
+      ↻ Tải lại
+    </button>
+  </div>
 </section>
 
 @if (errorMessage()) {
 <div class="alert" role="alert" style="margin-bottom: 1rem;">{{ errorMessage() }}</div>
 }
 
+@if (actionMessage()) {
+<div class="panel success-banner" role="status">{{ actionMessage() }}</div>
+}
+
 @if (loading() && !metrics()) {
-<section class="panel empty-state"><strong>Đang tải thông số mô hình từ ML Service…</strong></section>
-} @else if (metrics(); as data) {
-@if (data.dataset_summary; as ds) {
-<section class="dataset-strip">
-  <article class="panel ds-card">
-    <span>Tổng dữ liệu Kaggle</span>
-    <strong>{{ formatInteger(ds.total_transactions) }}</strong>
-  </article>
-  <article class="panel ds-card">
-    <span>Tập Train (80% theo thời gian)</span>
-    <strong>{{ formatInteger(ds.train_transactions) }}</strong>
-    <small>{{ formatInteger(ds.train_fraud) }} gian lận</small>
-  </article>
-  <article class="panel ds-card">
-    <span>Tập Test (20% tương lai)</span>
-    <strong>{{ formatInteger(ds.test_transactions) }}</strong>
-    <small>{{ formatInteger(ds.test_fraud) }} gian lận</small>
-  </article>
-  <article class="panel ds-card">
-    <span>Model đang phục vụ</span>
-    <strong>{{ data.model_version || '—' }}</strong>
-    <small>{{ data.model_loaded ? 'Đã nạp sẵn sàng' : 'Chưa nạp model' }}</small>
-  </article>
+<section class="panel empty-state"><strong>Đang tải thông tin Model Registry và kết quả đánh giá…</strong></section>
+} @else {
+
+@if (registry(); as reg) {
+<section class="panel section-card">
+  <div class="section-head">
+    <div>
+      <span class="eyebrow">MODEL REGISTRY (MLFLOW)</span>
+      <h2>Phiên bản mô hình đã đăng ký ({{ reg.registered_model_name }})</h2>
+    </div>
+    <span class="badge badge-info">Đang phục vụ: {{ reg.active_version || '—' }}</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Phiên bản</th>
+          <th>Mô hình</th>
+          <th>Features</th>
+          <th>Threshold</th>
+          <th>Test PR-AUC</th>
+          <th>Test F1</th>
+          <th>Trạng thái</th>
+          <th>MLflow Run</th>
+          <th>Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (ver of registryVersions(); track ver.version) {
+        <tr>
+          <td><strong>{{ ver.version }}</strong></td>
+          <td>{{ ver.model_name }}</td>
+          <td>{{ ver.feature_count }}</td>
+          <td>{{ formatNumber(ver.threshold, 4) }}</td>
+          <td>{{ formatPercent($any(ver.metrics['pr_auc'])) }}</td>
+          <td>{{ formatPercent($any(ver.metrics['f1_score'])) }}</td>
+          <td>
+            <span class="badge"
+              [class]="ver.status === 'ACTIVE' ? 'badge-success' : (ver.status === 'CANDIDATE' ? 'badge-info' : 'badge-neutral')">
+              {{ ver.status }}
+            </span>
+          </td>
+          <td class="mono-cell">{{ ver.mlflow_run_id ? ver.mlflow_run_id.slice(0, 10) + '…' : 'baseline' }}</td>
+          <td>
+            @if (isManager() && ver.status !== 'ACTIVE') {
+            <button type="button" class="button button-primary btn-sm" (click)="promote(ver.version)"
+              [disabled]="actionLoading()">
+              Kích hoạt
+            </button>
+            } @else if (ver.status === 'ACTIVE') {
+            <span class="muted">Đang chạy</span>
+            } @else {
+            <span class="muted">Chỉ quản lý</span>
+            }
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
 </section>
 }
 
-<section class="models-compare-grid">
-  @if (data.random_forest; as rf) {
-  <article class="panel model-card">
-    <div class="model-head">
-      <div>
-        <span class="eyebrow">SUPERVISED LEARNING</span>
-        <h2>Random Forest</h2>
-      </div>
-      <span class="badge badge-success">Chính thức phân loại</span>
+@if (experiment(); as ab) {
+<section class="panel section-card">
+  <div class="section-head">
+    <div>
+      <span class="eyebrow">A/B TESTING &amp; TRAFFIC ROUTING</span>
+      <h2>So sánh Control vs Candidate trên lưu lượng thực tế</h2>
     </div>
-    <div class="kpi-list">
-      <div><span>Precision</span><strong>{{ formatPercent(rf.precision) }}</strong></div>
-      <div><span>Recall</span><strong>{{ formatPercent(rf.recall) }}</strong></div>
-      <div><span>F1-score</span><strong>{{ formatPercent(rf.f1_score) }}</strong></div>
-      <div><span>ROC-AUC</span><strong>{{ formatPercent(rf.roc_auc) }}</strong></div>
-      <div><span>PR-AUC</span><strong>{{ formatPercent(rf.pr_auc) }}</strong></div>
-    </div>
+    <span class="badge" [class]="ab.statisticallyReady ? 'badge-success' : 'badge-warning'">
+      {{ ab.statisticallyReady ? 'Đủ mẫu thống kê' : 'Chưa đủ mẫu (' + ab.minSamplesRequired + '/nhánh)' }}
+    </span>
+  </div>
 
-    <h3>Confusion Matrix (Tập Test)</h3>
-    <div class="cm-grid">
-      <div class="cm-cell cm-tn"><span>True Negative (TN)</span><strong>{{ formatInteger(rf.true_negative) }}</strong></div>
-      <div class="cm-cell cm-fp"><span>False Positive (FP)</span><strong>{{ formatInteger(rf.false_positive) }}</strong></div>
-      <div class="cm-cell cm-fn"><span>False Negative (FN)</span><strong>{{ formatInteger(rf.false_negative) }}</strong></div>
-      <div class="cm-cell cm-tp"><span>True Positive (TP)</span><strong>{{ formatInteger(rf.true_positive) }}</strong></div>
+  <p class="ab-note">{{ ab.note }}</p>
+
+  @if (isManager()) {
+  <div class="ab-form">
+    <div class="filter-group">
+      <label for="ab-ctrl">Control</label>
+      <select id="ab-ctrl" class="field-control" [(ngModel)]="abControl">
+        @for (ver of registryVersions(); track ver.version) {
+        <option [value]="ver.version">{{ ver.version }}</option>
+        }
+      </select>
     </div>
-  </article>
+    <div class="filter-group">
+      <label for="ab-cand">Candidate</label>
+      <select id="ab-cand" class="field-control" [(ngModel)]="abCandidate">
+        @for (ver of registryVersions(); track ver.version) {
+        <option [value]="ver.version">{{ ver.version }}</option>
+        }
+      </select>
+    </div>
+    <div class="filter-group">
+      <label for="ab-pct">% Traffic sang Candidate (0–100)</label>
+      <input id="ab-pct" class="field-control" type="number" min="0" max="100" [(ngModel)]="abTrafficPercent" />
+    </div>
+    <div class="filter-group">
+      <label for="ab-min">Mẫu tối thiểu / nhánh</label>
+      <input id="ab-min" class="field-control" type="number" min="10" [(ngModel)]="abMinSamples" />
+    </div>
+    <label class="ab-toggle">
+      <input type="checkbox" [(ngModel)]="abActive" /> Kích hoạt A/B Routing
+    </label>
+    <button type="button" class="button button-primary" (click)="saveAbConfig()" [disabled]="actionLoading()">
+      Lưu cấu hình A/B
+    </button>
+  </div>
   }
 
-  @if (data.isolation_forest; as inf) {
-  <article class="panel model-card">
-    <div class="model-head">
-      <div>
-        <span class="eyebrow">UNSUPERVISED LEARNING</span>
-        <h2>Isolation Forest</h2>
-      </div>
-      <span class="badge badge-warning">Đo bất thường bổ trợ</span>
-    </div>
-    <div class="kpi-list">
-      <div><span>Precision</span><strong>{{ formatPercent(inf.precision) }}</strong></div>
-      <div><span>Recall</span><strong>{{ formatPercent(inf.recall) }}</strong></div>
-      <div><span>F1-score</span><strong>{{ formatPercent(inf.f1_score) }}</strong></div>
-      <div><span>ROC-AUC</span><strong>{{ formatPercent(inf.roc_auc) }}</strong></div>
-      <div><span>PR-AUC</span><strong>{{ formatPercent(inf.pr_auc) }}</strong></div>
-    </div>
-
-    <h3>Confusion Matrix (Ngưỡng cảnh báo 0,2%)</h3>
-    <div class="cm-grid">
-      <div class="cm-cell cm-tn"><span>True Negative (TN)</span><strong>{{ formatInteger(inf.true_negative) }}</strong></div>
-      <div class="cm-cell cm-fp"><span>False Positive (FP)</span><strong>{{ formatInteger(inf.false_positive) }}</strong></div>
-      <div class="cm-cell cm-fn"><span>False Negative (FN)</span><strong>{{ formatInteger(inf.false_negative) }}</strong></div>
-      <div class="cm-cell cm-tp"><span>True Positive (TP)</span><strong>{{ formatInteger(inf.true_positive) }}</strong></div>
-    </div>
-  </article>
+  @if (ab.variants.length > 0) {
+  <div class="table-wrap" style="margin-top: .9rem;">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Version</th>
+          <th>Số mẫu đã chấm</th>
+          <th>Dự đoán Fraud</th>
+          <th>Tỷ lệ Fraud</th>
+          <th>Xác suất TB</th>
+          <th>Độ trễ TB (ms)</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (v of ab.variants; track v.modelVersion) {
+        <tr>
+          <td><strong>{{ v.modelVersion }}</strong></td>
+          <td>{{ formatInteger(v.sampleCount) }}</td>
+          <td>{{ formatInteger(v.fraudPredictedCount) }}</td>
+          <td>{{ formatNumber(v.fraudRatePercent) }}%</td>
+          <td>{{ formatNumber(v.avgFraudProbability) }}%</td>
+          <td>{{ formatNumber(v.avgLatencyMs, 2) }} ms</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
   }
 </section>
+}
+
+@if (metrics()?.model_comparison; as comp) {
+<section class="panel section-card">
+  <div class="section-head">
+    <div>
+      <span class="eyebrow">BENCHMARK 5 THUẬT TOÁN (PIPELINE V2)</span>
+      <h2>Kết quả huấn luyện &amp; tối ưu ngưỡng trên tập Validation / Test</h2>
+    </div>
+    <span class="badge badge-success">Winner: {{ comp.selected_model }} (thr={{ formatNumber(comp.selected_threshold, 4) }})</span>
+  </div>
+  <p class="ab-note">{{ comp.selection_rationale }}</p>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Thuật toán</th>
+          <th>Hướng tiếp cận</th>
+          <th>Ngưỡng (Val)</th>
+          <th>Val PR-AUC</th>
+          <th>Val F1</th>
+          <th>Test PR-AUC</th>
+          <th>Test ROC-AUC</th>
+          <th>Test Precision</th>
+          <th>Test Recall</th>
+          <th>Test F1</th>
+          <th>TP / FP / FN</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (m of comparisonEntries(); track m.model_name) {
+        <tr>
+          <td>
+            <strong>{{ m.model_name }}</strong>
+            @if (m.model_name === comp.selected_model) {
+            <span class="badge badge-success" style="margin-left: .35rem;">Chọn</span>
+            }
+          </td>
+          <td>{{ m.paradigm }}</td>
+          <td>{{ formatNumber(m.validation_metrics.threshold, 4) }}</td>
+          <td>{{ formatPercent(m.validation_metrics.pr_auc) }}</td>
+          <td>{{ formatPercent(m.validation_metrics.f1_score) }}</td>
+          <td><strong>{{ formatPercent(m.test_metrics.pr_auc) }}</strong></td>
+          <td>{{ formatPercent(m.test_metrics.roc_auc) }}</td>
+          <td>{{ formatPercent(m.test_metrics.precision) }}</td>
+          <td>{{ formatPercent(m.test_metrics.recall) }}</td>
+          <td><strong>{{ formatPercent(m.test_metrics.f1_score) }}</strong></td>
+          <td>
+            {{ m.test_metrics.confusion_matrix.true_positive }} /
+            {{ m.test_metrics.confusion_matrix.false_positive }} /
+            {{ m.test_metrics.confusion_matrix.false_negative }}
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+}
 
 <section class="charts-grid">
   <article class="panel chart-card">
-    <h2>So sánh chỉ số hai mô hình (%)</h2>
-    <div class="chart-box"><canvas #comparisonCanvas aria-label="Biểu đồ so sánh mô hình"></canvas></div>
+    <h2>So sánh PR-AUC, F1 và ROC-AUC trên Test (%)</h2>
+    <div class="chart-box"><canvas #comparisonCanvas aria-label="Biểu đồ so sánh 5 mô hình"></canvas></div>
   </article>
   <article class="panel chart-card">
-    <h2>Top 10 đặc trưng quan trọng nhất (Random Forest)</h2>
+    <h2>Top 10 đặc trưng quan trọng nhất (Global Importance)</h2>
     <div class="chart-box"><canvas #importanceCanvas aria-label="Biểu đồ mức độ quan trọng đặc trưng"></canvas></div>
   </article>
 </section>
+
+@if (registry()?.mlflow_runs?.length) {
+<section class="panel section-card">
+  <div class="section-head">
+    <div>
+      <span class="eyebrow">MLFLOW TRACKING</span>
+      <h2>Lịch sử thí nghiệm gần đây</h2>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Run Name</th>
+          <th>Run ID</th>
+          <th>Trạng thái</th>
+          <th>Val PR-AUC</th>
+          <th>Test PR-AUC</th>
+          <th>Test F1</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (run of registry()?.mlflow_runs; track run.run_id) {
+        <tr>
+          <td><strong>{{ run.run_name }}</strong></td>
+          <td class="mono-cell">{{ run.run_id.slice(0, 12) }}…</td>
+          <td><span class="badge badge-success">{{ run.status }}</span></td>
+          <td>{{ run.metrics['val_pr_auc'] !== undefined ? formatPercent(run.metrics['val_pr_auc']) : '—' }}</td>
+          <td>{{ run.metrics['test_pr_auc'] !== undefined ? formatPercent(run.metrics['test_pr_auc']) : '—' }}</td>
+          <td>{{ run.metrics['test_f1'] !== undefined ? formatPercent(run.metrics['test_f1']) : '—' }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+}
 }

@@ -1,0 +1,66 @@
+{
+  "validated_at_utc": "2026-12-23T14:21:39.529176+00:00",
+  "total_rows": 284807,
+  "total_columns": 31,
+  "required_columns_present": true,
+  "dtypes": {
+    "Time": "float64",
+    "Amount": "float64",
+    "V1": "float64",
+    "V2": "float64",
+    "V3": "float64",
+    "V4": "float64",
+    "V5": "float64",
+    "V6": "float64",
+    "V7": "float64",
+    "V8": "float64",
+    "V9": "float64",
+    "V10": "float64",
+    "V11": "float64",
+    "V12": "float64",
+    "V13": "float64",
+    "V14": "float64",
+    "V15": "float64",
+    "V16": "float64",
+    "V17": "float64",
+    "V18": "float64",
+    "V19": "float64",
+    "V20": "float64",
+    "V21": "float64",
+    "V22": "float64",
+    "V23": "float64",
+    "V24": "float64",
+    "V25": "float64",
+    "V26": "float64",
+    "V27": "float64",
+    "V28": "float64",
+    "Class": "int64"
+  },
+  "missing_values_total": 0,
+  "non_finite_values_total": 0,
+  "negative_time_count": 0,
+  "negative_amount_count": 0,
+  "originally_sorted_by_time": true,
+  "class_distribution": {
+    "normal": 284315,
+    "fraud": 492,
+    "fraud_rate_percent": 0.172749
+  },
+  "duplicates": {
+    "exact_duplicate_rows": 1081,
+    "exact_duplicates_normal": 1062,
+    "exact_duplicates_fraud": 19,
+    "feature_only_duplicate_rows": 9144,
+    "conflicting_label_groups": 0
+  },
+  "time_summary": {
+    "min": 0.0,
+    "max": 172792.0
+  },
+  "amount_summary": {
+    "min": 0.0,
+    "median": 22.0,
+    "mean": 88.349619,
+    "max": 25691.16
+  }
+}

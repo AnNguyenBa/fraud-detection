@@ -1,0 +1,195 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">GIÁM SÁT HỆ THỐNG &amp; DATA DRIFT</span>
+    <h1>Model Monitoring</h1>
+    <p>Theo dõi độ trễ inference, phân phối Fraud Probability, PSI Data Drift và hiệu năng khi có nhãn thực tế.</p>
+  </div>
+  <button type="button" class="button button-secondary" (click)="loadSummary()" [disabled]="loading()">
+    ↻ Làm mới telemetry
+  </button>
+</section>
+
+@if (errorMessage()) {
+<div class="alert" role="alert" style="margin-bottom: 1rem;">{{ errorMessage() }}</div>
+}
+
+@if (loading() && !summary()) {
+<section class="panel empty-state"><strong>Đang tải dữ liệu giám sát từ ML Service…</strong></section>
+} @else if (summary(); as data) {
+<section class="metrics-strip">
+  <article class="panel kpi-card">
+    <span>Model đang phục vụ</span>
+    <strong>{{ data.active_model_version || '—' }}</strong>
+    <small>{{ formatInteger(data.total_requests) }} request inference</small>
+  </article>
+  <article class="panel kpi-card">
+    <span>Giao dịch đã phân tích</span>
+    <strong>{{ formatInteger(data.total_transactions_analyzed) }}</strong>
+    <small>Cảnh báo: {{ formatInteger(data.alert_count) }} ({{ formatNumber(data.alert_rate_percent) }}%)</small>
+  </article>
+  <article class="panel kpi-card">
+    <span>Inference Latency (p50 / p95)</span>
+    <strong>{{ formatNumber(data.latency.p50_ms, 1) }} / {{ formatNumber(data.latency.p95_ms, 1) }} ms</strong>
+    <small>TB: {{ formatNumber(data.latency.avg_ms, 1) }} ms · Max: {{ formatNumber(data.latency.max_ms, 1) }} ms</small>
+  </article>
+  <article class="panel kpi-card">
+    <span>Trạng thái Data Drift (PSI)</span>
+    <strong><span class="badge" [class]="driftBadgeClass(data.drift.status)">{{ data.drift.status }}</span></strong>
+    <small>Max PSI: {{ formatNumber(data.drift.max_psi, 4) }} (mẫu: {{ data.drift.sample_count }}/{{ data.drift.min_samples_required }})</small>
+  </article>
+</section>
+
+<section class="charts-grid">
+  <article class="panel chart-card">
+    <h2>Phân phối Fraud Probability (%)</h2>
+    <div class="chart-box"><canvas #probDistCanvas aria-label="Biểu đồ phân phối xác suất gian lận"></canvas></div>
+  </article>
+  <article class="panel chart-card">
+    <h2>Phân phối Risk Level</h2>
+    @if ((data.risk_level_distribution['THAP'] || 0) + (data.risk_level_distribution['TRUNG_BINH'] || 0) + (data.risk_level_distribution['CAO'] || 0) > 0) {
+    <div class="chart-box"><canvas #riskDistCanvas aria-label="Biểu đồ phân phối mức rủi ro"></canvas></div>
+    } @else {
+    <div class="empty-state"><strong>Chưa có giao dịch phân tích trong phiên chạy hiện tại.</strong></div>
+    }
+  </article>
+</section>
+
+<section class="panel section-card">
+  <div class="section-head">
+    <div>
+      <span class="eyebrow">POPULATION STABILITY INDEX (PSI)</span>
+      <h2>Theo dõi Data Drift theo từng đặc trưng</h2>
+    </div>
+    <span class="badge" [class]="driftBadgeClass(data.drift.status)">{{ data.drift.status }}</span>
+  </div>
+
+  @if (data.drift.features.length === 0) {
+  <div class="empty-state">
+    <strong>Chưa đủ mẫu để tính PSI ({{ data.drift.sample_count }} / {{ data.drift.min_samples_required }})</strong>
+    <p>Hệ thống chỉ tính PSI khi có tối thiểu {{ data.drift.min_samples_required }} giao dịch inference để tránh nhiễu thống kê.</p>
+  </div>
+  } @else {
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Đặc trưng</th>
+          <th>PSI</th>
+          <th>Trạng thái</th>
+          <th>Train Mean</th>
+          <th>Current Mean</th>
+          <th>Train Std</th>
+          <th>Current Std</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (f of data.drift.features.slice(0, 12); track f.feature) {
+        <tr>
+          <td><strong>{{ f.feature }}</strong></td>
+          <td>{{ formatNumber(f.psi, 4) }}</td>
+          <td><span class="badge" [class]="driftBadgeClass(f.status)">{{ f.status }}</span></td>
+          <td>{{ formatNumber(f.train_mean, 4) }}</td>
+          <td>{{ formatNumber(f.current_mean, 4) }}</td>
+          <td>{{ formatNumber(f.train_std, 4) }}</td>
+          <td>{{ formatNumber(f.current_std, 4) }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  }
+</section>
+
+<section class="panel section-card">
+  <div class="section-head">
+    <div>
+      <span class="eyebrow">HIỆU NĂNG THỰC TẾ (CHỈ KHI CÓ NHÃN)</span>
+      <h2>Precision / Recall / F1 đối chiếu Ground Truth</h2>
+    </div>
+    <span class="badge" [class]="data.hasGroundTruthLabels ? 'badge-success' : 'badge-neutral'">
+      {{ data.hasGroundTruthLabels ? 'Có nhãn đối chiếu' : 'Chưa có nhãn thực tế' }}
+    </span>
+  </div>
+
+  @if (!data.hasGroundTruthLabels || !data.labeledPerformance?.length) {
+  <p class="muted">
+    Chưa có giao dịch có nhãn <code>class_label</code> đã chấm điểm trong Oracle, nên hệ thống không tính giả Precision/Recall/F1 từ dự đoán chưa kiểm chứng.
+  </p>
+  } @else {
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Version</th>
+          <th>Số mẫu có nhãn</th>
+          <th>Precision</th>
+          <th>Recall</th>
+          <th>F1-score</th>
+          <th>TP / FP / FN / TN</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (perf of data.labeledPerformance; track perf.modelVersion) {
+        <tr>
+          <td><strong>{{ perf.modelVersion }}</strong></td>
+          <td>{{ formatInteger(perf.labeledSamples) }}</td>
+          <td>{{ formatPercent(perf.precision) }}</td>
+          <td>{{ formatPercent(perf.recall) }}</td>
+          <td>{{ formatPercent(perf.f1Score) }}</td>
+          <td>
+            {{ perf.confusionMatrix.tp }} / {{ perf.confusionMatrix.fp }} /
+            {{ perf.confusionMatrix.fn }} / {{ perf.confusionMatrix.tn }}
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  }
+
+  @if (data.drift_definitions) {
+  <div class="definitions-grid">
+    <div><strong>Data Drift</strong><p>{{ data.drift_definitions['data_drift'] }}</p></div>
+    <div><strong>Concept Drift</strong><p>{{ data.drift_definitions['concept_drift'] }}</p></div>
+    <div><strong>Performance Degradation</strong><p>{{ data.drift_definitions['performance_degradation'] }}</p></div>
+  </div>
+  }
+</section>
+
+@if (data.recent_inferences.length > 0) {
+<section class="panel section-card">
+  <div class="section-head">
+    <div>
+      <span class="eyebrow">TRUY VẾT INFERENCE</span>
+      <h2>Lịch sử gọi mô hình gần đây</h2>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Correlation ID</th>
+          <th>Model</th>
+          <th>Threshold</th>
+          <th>Batch</th>
+          <th>Latency</th>
+          <th>Thời điểm (UTC)</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (ev of data.recent_inferences; track ev.correlation_id) {
+        <tr>
+          <td class="mono-cell">{{ ev.correlation_id }}</td>
+          <td><strong>{{ ev.model_version }}</strong></td>
+          <td>{{ formatNumber(ev.threshold_used, 4) }}</td>
+          <td>{{ ev.batch_size }}</td>
+          <td>{{ formatNumber(ev.latency_ms, 2) }} ms</td>
+          <td>{{ formatDateTime(ev.timestamp_utc) }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+}
+}

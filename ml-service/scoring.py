@@ -1,28 +1,32 @@
 """
 Scoring service cho hệ thống Fraud Detection.
 
-Đầu vào mỗi giao dịch:
-- time
-- amount
-- v1 ... v28
+Hỗ trợ cả bundle v1 (29 features) và v2 (31 features gồm LogAmount, TimeHourOfDay)
+trên cùng schema đầu vào chuẩn (time, amount, v1..v28).
 
-Đầu ra:
-- anomaly_score: điểm bất thường 0-100
-- fraud_probability: điểm dự đoán gian lận 0-100
-- top_features: 5 features quan trọng nhất
+Đầu ra mỗi giao dịch:
+- anomaly_score: điểm bất thường 0-100 (Isolation Forest)
+- fraud_probability: xác suất dự đoán gian lận 0-100 (Supervised Model)
+- is_fraud, is_anomaly, risk_level, prediction, threshold_used
+- top_features: global feature importance
+- local_explanations, explanation_method: giải thích cục bộ SHAP theo từng giao dịch
 - model_version: phiên bản mô hình
-
-Không kết nối database.
 """
+
+from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 from pathlib import Path
+from typing import Any
 
 import joblib
 import numpy as np
 import pandas as pd
+
+from explainer import explain_batch
 
 
 # =========================================================
@@ -32,6 +36,7 @@ import pandas as pd
 BASE_DIR = Path(__file__).resolve().parent
 
 DEFAULT_MODEL_PATH = BASE_DIR / "models" / "fraud_detection_v1.joblib"
+REGISTRY_STATE_PATH = BASE_DIR / "models" / "registry_state.json"
 OUTPUT_DIR = BASE_DIR / "outputs"
 PREPARED_DATA_PATH = OUTPUT_DIR / "prepared_data.joblib"
 
@@ -43,13 +48,28 @@ INPUT_COLUMNS = ["time", "amount"] + [
 ]
 
 
-def resolve_model_path(model_path=None):
-    """Lấy đường dẫn model từ tham số hoặc biến môi trường ML_MODEL_PATH."""
+def resolve_model_path(model_path=None) -> Path:
+    """Lấy đường dẫn model từ tham số, ML_MODEL_PATH hoặc registry active."""
     if model_path is not None:
         return Path(model_path)
+
     env_path = os.getenv("ML_MODEL_PATH")
     if env_path and env_path.strip():
         return Path(env_path.strip())
+
+    if REGISTRY_STATE_PATH.is_file():
+        try:
+            with open(REGISTRY_STATE_PATH, "r", encoding="utf-8") as file:
+                state = json.load(file)
+            active_ver = state.get("active_version")
+            versions = state.get("versions", {})
+            if active_ver and active_ver in versions:
+                candidate = Path(versions[active_ver]["artifact_path"])
+                if candidate.is_file():
+                    return candidate
+        except Exception:
+            pass
+
     return DEFAULT_MODEL_PATH
 
 
@@ -57,49 +77,56 @@ def resolve_model_path(model_path=None):
 # 2. LOAD MODEL
 # =========================================================
 
-def load_model(model_path=None):
+def load_model(model_path=None, version_override: str | None = None) -> dict[str, Any]:
     """
-    Load model bundle.
-
-    Chỉ gọi một lần khi khởi động service,
-    không load lại model cho từng giao dịch.
+    Load model bundle (tương thích v1 29 features và v2 31 features).
     """
+    resolved_path = resolve_model_path(model_path)
 
-    model_path = resolve_model_path(model_path)
-
-    if not model_path.is_file():
+    if not resolved_path.is_file():
         raise FileNotFoundError(
-            f"Không tìm thấy model: {model_path}"
+            f"Không tìm thấy model: {resolved_path}"
         )
 
-    package = joblib.load(model_path)
+    package = joblib.load(resolved_path)
 
     required_keys = [
         "model_version",
         "feature_columns",
         "scaler",
-        "random_forest",
-        "random_forest_threshold",
         "feature_importances",
         "isolation_forest",
         "sorted_train_scores",
         "isolation_threshold",
         "isolation_alert_rate",
     ]
-
     for key in required_keys:
         if key not in package:
             raise ValueError(
                 f"Model bundle thiếu thành phần: {key}"
             )
 
-    # Kiểm tra số lượng features.
-    if len(package["feature_columns"]) != 29:
+    supervised_model = package.get("supervised_model") or package.get("random_forest")
+    if supervised_model is None:
+        raise ValueError("Model bundle thiếu supervised_model / random_forest.")
+    package["supervised_model"] = supervised_model
+
+    threshold = package.get("supervised_threshold", package.get("random_forest_threshold", 0.5))
+    package["supervised_threshold"] = float(threshold)
+    package.setdefault("random_forest_threshold", float(threshold))
+    package.setdefault("selected_model_uses_scaled", False)
+
+    if version_override:
+        package["model_version"] = version_override
+    elif package["model_version"] == "v2-candidate" and resolved_path.name == "fraud_detection_v2.joblib":
+        package["model_version"] = "v2"
+
+    feature_count = len(package["feature_columns"])
+    if feature_count not in (29, 31):
         raise ValueError(
-            "Model phải sử dụng đúng 29 features."
+            f"Model phải sử dụng 29 hoặc 31 features (thực tế: {feature_count})."
         )
 
-    # Kiểm tra dữ liệu tham chiếu.
     sorted_scores = np.asarray(
         package["sorted_train_scores"],
         dtype=np.float64,
@@ -121,7 +148,6 @@ def load_model(model_path=None):
         )
 
     package["sorted_train_scores"] = sorted_scores
-
     return package
 
 
@@ -129,66 +155,39 @@ def load_model(model_path=None):
 # 3. VALIDATE GIAO DỊCH
 # =========================================================
 
-def validate_transaction(transaction):
-    """
-    Kiểm tra dữ liệu đầu vào của một giao dịch.
-    """
-
+def validate_transaction(transaction) -> dict[str, float]:
+    """Kiểm tra dữ liệu đầu vào của một giao dịch."""
     if not isinstance(transaction, dict):
-        raise ValueError(
-            "Mỗi giao dịch phải là một object."
-        )
+        raise ValueError("Mỗi giao dịch phải là một object.")
 
     missing_columns = [
         column
         for column in INPUT_COLUMNS
         if column not in transaction
     ]
-
     if missing_columns:
-        raise ValueError(
-            f"Thiếu các trường: {missing_columns}"
-        )
+        raise ValueError(f"Thiếu các trường: {missing_columns}")
 
     extra_columns = sorted(set(transaction.keys()) - set(INPUT_COLUMNS))
     if extra_columns:
-        raise ValueError(
-            f"Trường không hợp lệ: {extra_columns}"
-        )
+        raise ValueError(f"Trường không hợp lệ: {extra_columns}")
 
-    values = {}
-
+    values: dict[str, float] = {}
     for column in INPUT_COLUMNS:
         value = transaction[column]
-
         if isinstance(value, bool):
-            raise ValueError(
-                f"Trường {column} không được là boolean."
-            )
-
+            raise ValueError(f"Trường {column} không được là boolean.")
         if not isinstance(value, (int, float, np.number)):
-            raise ValueError(
-                f"Trường {column} phải là số."
-            )
-
-        value = float(value)
-
-        if not np.isfinite(value):
-            raise ValueError(
-                f"Trường {column} phải là số hữu hạn."
-            )
-
-        values[column] = value
+            raise ValueError(f"Trường {column} phải là số.")
+        numeric_value = float(value)
+        if not np.isfinite(numeric_value):
+            raise ValueError(f"Trường {column} phải là số hữu hạn.")
+        values[column] = numeric_value
 
     if values["time"] < 0:
-        raise ValueError(
-            "Time không được âm."
-        )
-
+        raise ValueError("Time không được âm.")
     if values["amount"] < 0:
-        raise ValueError(
-            "Amount không được âm."
-        )
+        raise ValueError("Amount không được âm.")
 
     return values
 
@@ -197,71 +196,44 @@ def validate_transaction(transaction):
 # 4. TẠO VECTOR FEATURES
 # =========================================================
 
-def build_feature_vector(transaction, feature_columns):
+def build_feature_vector(transaction, feature_columns) -> np.ndarray:
     """
-    Chuyển giao dịch thành vector 29 features.
-
-    Thứ tự features lấy trực tiếp từ model bundle.
-    Time không được đưa vào mô hình.
+    Chuyển giao dịch thành vector features theo đúng thứ tự của model bundle.
+    Tự động tính các đặc trưng biến đổi an toàn (LogAmount, TimeHourOfDay) nếu model v2 yêu cầu.
     """
-
     values = validate_transaction(transaction)
 
-    feature_values = []
+    enriched = dict(values)
+    enriched["logamount"] = math.log1p(values["amount"])
+    enriched["timehourofday"] = (values["time"] % 86400.0) / 3600.0
 
+    feature_values = []
     for feature in feature_columns:
         input_name = feature.lower()
+        if input_name not in enriched:
+            raise ValueError(f"Không tìm thấy feature: {input_name}")
+        feature_values.append(enriched[input_name])
 
-        if input_name not in values:
-            raise ValueError(
-                f"Không tìm thấy feature: {input_name}"
-            )
-
-        feature_values.append(
-            values[input_name]
-        )
-
-    return np.asarray(
-        feature_values,
-        dtype=np.float64,
-    ).reshape(1, -1)
+    return np.asarray(feature_values, dtype=np.float64).reshape(1, -1)
 
 
 # =========================================================
-# 5. PREPROCESSING CHO ISOLATION FOREST
+# 5. PREPROCESSING CHO ISOLATION FOREST / SCALED MODEL
 # =========================================================
 
-
-def scale_features(X_raw, scaler):
-    """
-    Chuẩn hóa dữ liệu bằng StandardScaler.
-
-    Luôn truyền DataFrame có tên cột đúng như lúc fit.
-    """
-
-    # Lấy tên feature mà Scaler đã sử dụng khi huấn luyện.
+def scale_features(X_raw, scaler) -> np.ndarray:
+    """Chuẩn hóa dữ liệu bằng StandardScaler với tên cột khớp lúc fit."""
     if not hasattr(scaler, "feature_names_in_"):
         raise ValueError(
-            "Scaler không lưu feature_names_in_. "
-            "Cần kiểm tra lại bước prepare_data.py."
+            "Scaler không lưu feature_names_in_. Cần kiểm tra lại bước prepare_data."
         )
 
     feature_names = list(scaler.feature_names_in_)
-
     if len(feature_names) != X_raw.shape[1]:
-        raise ValueError(
-            "Số feature đầu vào không khớp với Scaler."
-        )
+        raise ValueError("Số feature đầu vào không khớp với Scaler.")
 
-    # Chuyển NumPy array thành DataFrame có tên cột.
-    X_dataframe = pd.DataFrame(
-        X_raw,
-        columns=feature_names,
-    )
-
-    # Chuẩn hóa.
+    X_dataframe = pd.DataFrame(X_raw, columns=feature_names)
     return scaler.transform(X_dataframe)
-
 
 
 # =========================================================
@@ -273,9 +245,9 @@ def _calculate_batch_anomaly_scores(
     scaler,
     sorted_train_scores,
     X_raw_batch,
+    X_scaled_batch=None,
 ):
-    """Tính raw score và anomaly score (0-100) cho cả batch."""
-    X_scaled = scale_features(X_raw_batch, scaler)
+    X_scaled = X_scaled_batch if X_scaled_batch is not None else scale_features(X_raw_batch, scaler)
     raw_scores = np.asarray(isolation_model.score_samples(X_scaled), dtype=np.float64)
     ranks = np.searchsorted(sorted_train_scores, raw_scores, side="right")
     anomaly_scores = (1.0 - ranks / len(sorted_train_scores)) * 100.0
@@ -288,13 +260,7 @@ def calculate_anomaly_score(
     scaler,
     sorted_train_scores,
     X_raw,
-):
-    """
-    Tính điểm bất thường từ 0 đến 100 cho một giao dịch.
-
-    Isolation Forest:
-    score_samples càng thấp -> càng bất thường.
-    """
+) -> float:
     _, anomaly_scores = _calculate_batch_anomaly_scores(
         isolation_model,
         scaler,
@@ -308,10 +274,9 @@ def calculate_anomaly_score(
 # 7. TÍNH FRAUD PROBABILITY
 # =========================================================
 
-def _calculate_batch_fraud_probabilities(random_forest, X_raw_batch):
-    """Tính xác suất Class = 1 (thang 0-100) cho cả batch."""
-    probabilities = random_forest.predict_proba(X_raw_batch)
-    classes = list(getattr(random_forest, "classes_", [0, 1]))
+def _calculate_batch_fraud_probabilities(model, X_model_input):
+    probabilities = model.predict_proba(X_model_input)
+    classes = list(getattr(model, "classes_", [0, 1]))
     fraud_class_index = classes.index(1) if 1 in classes else 1
     fraud_probs = np.clip(
         np.asarray(probabilities[:, fraud_class_index], dtype=np.float64) * 100.0,
@@ -321,13 +286,7 @@ def _calculate_batch_fraud_probabilities(random_forest, X_raw_batch):
     return fraud_probs
 
 
-def calculate_fraud_probability(
-    random_forest,
-    X_raw,
-):
-    """
-    Random Forest dự đoán xác suất Class = 1 theo thang 0-100.
-    """
+def calculate_fraud_probability(random_forest, X_raw) -> float:
     fraud_probs = _calculate_batch_fraud_probabilities(random_forest, X_raw)
     return round(float(fraud_probs[0]), 4)
 
@@ -338,15 +297,15 @@ def classify_risk(
     raw_anomaly_score,
     rf_threshold=0.5,
     isolation_threshold=-0.65,
-):
+) -> dict[str, Any]:
     """Phân loại nhãn dự đoán, bất thường và mức độ rủi ro (THAP/TRUNG_BINH/CAO)."""
     fraud_threshold_pct = float(rf_threshold) * 100.0
     is_fraud = bool(fraud_probability >= fraud_threshold_pct)
     is_anomaly = bool(raw_anomaly_score <= float(isolation_threshold))
 
-    if fraud_probability >= 70.0 or (is_fraud and anomaly_score >= 90.0):
+    if fraud_probability >= max(70.0, fraud_threshold_pct) or (is_fraud and anomaly_score >= 90.0):
         risk_level = "CAO"
-    elif fraud_probability >= 30.0 or is_fraud or is_anomaly or anomaly_score >= 95.0:
+    elif fraud_probability >= min(30.0, fraud_threshold_pct) or is_fraud or is_anomaly or anomaly_score >= 95.0:
         risk_level = "TRUNG_BINH"
     else:
         risk_level = "THAP"
@@ -361,17 +320,10 @@ def classify_risk(
 
 
 # =========================================================
-# 8. LẤY TOP FEATURES
+# 8. LẤY TOP FEATURES (GLOBAL IMPORTANCE)
 # =========================================================
 
-def get_top_features(feature_importances):
-    """
-    Lấy TOP 5 feature importance của Random Forest.
-
-    Đây là mức độ quan trọng toàn cục của mô hình,
-    không phải nguyên nhân cụ thể của từng giao dịch.
-    """
-
+def get_top_features(feature_importances) -> list[dict[str, Any]]:
     sorted_features = sorted(
         feature_importances.items(),
         key=lambda item: item[1],
@@ -381,47 +333,48 @@ def get_top_features(feature_importances):
     return [
         {
             "feature": feature,
-            "importance": round(
-                float(importance),
-                6,
-            ),
+            "importance": round(float(importance), 6),
         }
-        for feature, importance in sorted_features[
-            :TOP_FEATURE_COUNT
-        ]
+        for feature, importance in sorted_features[:TOP_FEATURE_COUNT]
     ]
 
 
 # =========================================================
-# 9. CHẤM ĐIỂM MỘT GIAO DỊCH
+# 9. CHẤM ĐIỂM MỘT / NHIỀU GIAO DỊCH
 # =========================================================
 
-def _score_feature_matrix(X_raw_batch, package):
-    """Chấm điểm vectorized cho ma trận (N, 29) giao dịch."""
+def _score_feature_matrix(X_raw_batch: np.ndarray, package: dict[str, Any]) -> list[dict[str, Any]]:
+    X_scaled_batch = scale_features(X_raw_batch, package["scaler"])
+
     raw_scores, anomaly_scores = _calculate_batch_anomaly_scores(
         package["isolation_forest"],
         package["scaler"],
         package["sorted_train_scores"],
         X_raw_batch,
+        X_scaled_batch=X_scaled_batch,
     )
-    fraud_probs = _calculate_batch_fraud_probabilities(
-        package["random_forest"],
-        X_raw_batch,
-    )
+
+    supervised_model = package.get("supervised_model") or package["random_forest"]
+    uses_scaled = bool(package.get("selected_model_uses_scaled", False))
+    X_model_input = X_scaled_batch if uses_scaled else X_raw_batch
+
+    fraud_probs = _calculate_batch_fraud_probabilities(supervised_model, X_model_input)
+    local_explanations, explanation_method, _ = explain_batch(X_model_input, package)
     top_features = get_top_features(package["feature_importances"])
-    rf_threshold = float(package.get("random_forest_threshold", 0.5))
+
+    threshold_used = float(package.get("supervised_threshold", package.get("random_forest_threshold", 0.5)))
     isolation_threshold = float(package.get("isolation_threshold", -0.65))
-    model_version = package["model_version"]
+    model_version = str(package["model_version"])
 
     results = []
-    for raw_score, anomaly_val, fraud_val in zip(raw_scores, anomaly_scores, fraud_probs):
+    for idx, (raw_score, anomaly_val, fraud_val) in enumerate(zip(raw_scores, anomaly_scores, fraud_probs)):
         anomaly_rounded = round(float(anomaly_val), 4)
         fraud_rounded = round(float(fraud_val), 4)
         classification = classify_risk(
             fraud_rounded,
             anomaly_rounded,
             float(raw_score),
-            rf_threshold=rf_threshold,
+            rf_threshold=threshold_used,
             isolation_threshold=isolation_threshold,
         )
         results.append(
@@ -432,84 +385,58 @@ def _score_feature_matrix(X_raw_batch, package):
                 "is_anomaly": classification["is_anomaly"],
                 "risk_level": classification["risk_level"],
                 "prediction": classification["prediction"],
+                "threshold_used": round(threshold_used, 6),
                 "top_features": top_features,
+                "local_explanations": local_explanations[idx],
+                "explanation_method": explanation_method,
                 "model_version": model_version,
             }
         )
     return results
 
 
-def score_transaction(transaction, package):
-    """
-    Chấm điểm một giao dịch bằng hai mô hình.
-    """
-    X_raw = build_feature_vector(
-        transaction,
-        package["feature_columns"],
-    )
+def score_transaction(transaction, package) -> dict[str, Any]:
+    X_raw = build_feature_vector(transaction, package["feature_columns"])
     return _score_feature_matrix(X_raw, package)[0]
 
 
-# =========================================================
-# 10. CHẤM ĐIỂM NHIỀU GIAO DỊCH
-# =========================================================
-
-def score_transactions(transactions, package):
-    """
-    Chấm điểm tối đa 1000 giao dịch mỗi lần.
-
-    Nếu một giao dịch không hợp lệ:
-    trả lỗi và không trả kết quả một phần.
-    """
-
+def score_transactions(transactions, package) -> list[dict[str, Any]]:
     if not isinstance(transactions, list):
-        raise ValueError(
-            "transactions phải là một danh sách."
-        )
-
+        raise ValueError("transactions phải là một danh sách.")
     if len(transactions) == 0:
-        raise ValueError(
-            "Danh sách giao dịch không được rỗng."
-        )
-
+        raise ValueError("Danh sách giao dịch không được rỗng.")
     if len(transactions) > MAX_BATCH_SIZE:
-        raise ValueError(
-            f"Mỗi batch tối đa {MAX_BATCH_SIZE} giao dịch."
-        )
+        raise ValueError(f"Mỗi batch tối đa {MAX_BATCH_SIZE} giao dịch.")
 
     feature_vectors = []
     for index, transaction in enumerate(transactions):
         try:
-            vector = build_feature_vector(
-                transaction,
-                package["feature_columns"],
-            )
+            vector = build_feature_vector(transaction, package["feature_columns"])
             feature_vectors.append(vector[0])
         except (ValueError, TypeError) as error:
-            raise ValueError(
-                f"Giao dịch tại vị trí {index} không hợp lệ: {error}"
-            ) from error
+            raise ValueError(f"Giao dịch tại vị trí {index} không hợp lệ: {error}") from error
 
     X_raw_batch = np.vstack(feature_vectors)
     return _score_feature_matrix(X_raw_batch, package)
 
 
 # =========================================================
-# 10B. ĐỌC THÔNG TIN ĐÁNH GIÁ MÔ HÌNH
+# 10. ĐỌC THÔNG TIN ĐÁNH GIÁ MÔ HÌNH
 # =========================================================
 
-def _read_json_if_exists(path):
+def _read_json_if_exists(path: Path) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     with open(path, "r", encoding="utf-8") as file:
         return json.load(file)
 
 
-def load_model_metrics(outputs_dir=OUTPUT_DIR):
-    """Đọc các chỉ số đánh giá mô hình và thông tin tập dữ liệu từ outputs/."""
+def load_model_metrics(outputs_dir=OUTPUT_DIR) -> dict[str, Any]:
+    """Đọc các chỉ số đánh giá mô hình, so sánh đa mô hình và thông tin tập dữ liệu."""
     outputs_dir = Path(outputs_dir)
     rf_metrics = _read_json_if_exists(outputs_dir / "random_forest_metrics.json")
     if_metrics = _read_json_if_exists(outputs_dir / "isolation_forest_metrics.json")
+    model_comparison = _read_json_if_exists(outputs_dir / "experiments" / "model_comparison.json")
 
     dataset_summary = None
     split_path = outputs_dir / "time_split_summary.csv"
@@ -546,79 +473,5 @@ def load_model_metrics(outputs_dir=OUTPUT_DIR):
         "isolation_forest": if_metrics,
         "dataset_summary": dataset_summary,
         "feature_importances": feature_importances[:10],
+        "model_comparison": model_comparison,
     }
-
-
-# =========================================================
-# 11. CHẠY THỬ ĐỘC LẬP
-# =========================================================
-
-if __name__ == "__main__":
-
-    print("========== 1. LOAD MODEL ==========")
-
-    model_package = load_model()
-
-    print(
-        "Model version:",
-        model_package["model_version"],
-    )
-
-    print(
-        "Số features:",
-        len(model_package["feature_columns"]),
-    )
-
-    print("\n========== 2. TẠO GIAO DỊCH THỬ ==========")
-
-    # Chỉ lấy một dòng từ tập Test đã chuẩn bị.
-    # Không thay đổi dữ liệu gốc.
-    prepared_data = joblib.load(
-        PREPARED_DATA_PATH
-    )
-
-    X_test_raw = prepared_data["X_test_raw"]
-
-    if len(X_test_raw) == 0:
-        raise ValueError(
-            "Tập Test không có dữ liệu."
-        )
-
-    sample = np.asarray(
-        X_test_raw[0],
-        dtype=np.float64,
-    )
-
-    transaction = {
-        "time": 150000.0,
-        "amount": float(sample[0]),
-    }
-
-    for index in range(1, 29):
-        transaction[f"v{index}"] = float(
-            sample[index]
-        )
-
-    print("\n========== 3. CHẤM ĐIỂM ==========")
-
-    result = score_transaction(
-        transaction,
-        model_package,
-    )
-
-    print("Kết quả:")
-    print(result)
-
-    print("\n========== 4. KIỂM TRA BATCH ==========")
-
-    batch_results = score_transactions(
-        [transaction, transaction],
-        model_package,
-    )
-
-    print(
-        "Số giao dịch đã chấm điểm:",
-        len(batch_results),
-    )
-
-    print("\n========== SCORING HOÀN TẤT ==========")

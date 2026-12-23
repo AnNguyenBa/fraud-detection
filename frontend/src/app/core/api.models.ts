@@ -14,6 +14,13 @@ export interface ScoreFeature {
   importance: number;
 }
 
+export interface LocalExplanationFeature {
+  feature: string;
+  value: number;
+  shap_value: number;
+  impact: 'INCREASE_RISK' | 'DECREASE_RISK' | string;
+}
+
 export interface ScoringTransaction {
   time: number;
   amount: number;
@@ -31,7 +38,10 @@ export interface ScoreResult {
   is_anomaly?: boolean;
   risk_level?: RiskLevel | string;
   prediction?: string;
+  threshold_used?: number | null;
   top_features: ScoreFeature[];
+  local_explanations?: LocalExplanationFeature[];
+  explanation_method?: string | null;
   model_version: string;
   txn_id?: number | null;
   score_id?: number | null;
@@ -45,6 +55,9 @@ export interface ScoreResponse {
   status: string;
   total: number;
   model_version: string;
+  threshold_used?: number | null;
+  correlation_id?: string | null;
+  latency_ms?: number | null;
   results: ScoreResult[];
 }
 
@@ -69,6 +82,7 @@ export interface DashboardSummary {
   pendingTransactions: number;
   errorTransactions: number;
   fraudRate: number;
+  totalRiskTransactionAmount?: number;
   totalAlerts: number;
   openAlerts: number;
   alertsByStatus: Record<string, number>;
@@ -112,12 +126,161 @@ export interface ModelMetricsResponse {
   status: string;
   model_loaded: boolean;
   model_version: string | null;
+  threshold_used?: number | null;
   random_forest_threshold?: number | null;
   isolation_threshold?: number | null;
   random_forest: ModelMetricEntry | null;
   isolation_forest: ModelMetricEntry | null;
   dataset_summary: DatasetSplitSummary | null;
   feature_importances: ScoreFeature[];
+  model_comparison?: ModelComparisonReport | null;
+}
+
+export interface ModelComparisonSplitMetrics {
+  threshold: number;
+  accuracy: number;
+  precision: number;
+  recall: number;
+  f1_score: number;
+  pr_auc: number;
+  roc_auc: number;
+  confusion_matrix: {
+    true_negative: number;
+    false_positive: number;
+    false_negative: number;
+    true_positive: number;
+  };
+}
+
+export interface ModelComparisonEntry {
+  model_name: string;
+  paradigm: string;
+  description: string;
+  training_time_sec: number;
+  validation_metrics: ModelComparisonSplitMetrics;
+  test_metrics: ModelComparisonSplitMetrics;
+}
+
+export interface ModelComparisonReport {
+  executed_at_utc: string;
+  dataset_version: string;
+  feature_count: number;
+  selected_model: string;
+  selected_threshold: number;
+  selection_rationale: string;
+  models: Record<string, ModelComparisonEntry>;
+}
+
+export interface RegistryVersionEntry {
+  version: string;
+  model_name: string;
+  dataset_version: string;
+  feature_count: number;
+  threshold: number;
+  status: 'ACTIVE' | 'CANDIDATE' | 'ARCHIVED' | string;
+  mlflow_run_id: string | null;
+  mlflow_model_version: string | null;
+  registered_at_utc: string;
+  notes: string;
+  metrics: Record<string, unknown>;
+}
+
+export interface MlflowRunEntry {
+  run_id: string;
+  run_name: string;
+  status: string;
+  start_time: number;
+  params: Record<string, string>;
+  metrics: Record<string, number>;
+}
+
+export interface ModelRegistryResponse {
+  active_version: string | null;
+  previous_version: string | null;
+  tracking_uri: string;
+  registered_model_name: string;
+  versions: Record<string, RegistryVersionEntry>;
+  history: Array<Record<string, unknown>>;
+  mlflow_runs: MlflowRunEntry[];
+}
+
+export interface AbExperimentOverview {
+  experiment: {
+    name: string;
+    controlVersion: string;
+    candidateVersion: string;
+    trafficPercent: number;
+    minSamplesRequired: number;
+    active: boolean;
+    updatedBy?: string;
+    updatedAt?: string;
+  };
+  variants: Array<{
+    modelVersion: string;
+    sampleCount: number;
+    fraudPredictedCount: number;
+    highRiskCount: number;
+    fraudRatePercent: number;
+    avgFraudProbability: number;
+    avgAnomalyScore: number;
+    avgLatencyMs: number;
+  }>;
+  statisticallyReady: boolean;
+  minSamplesRequired: number;
+  note: string;
+}
+
+export interface MonitoringSummaryResponse {
+  active_model_version: string | null;
+  total_requests: number;
+  total_transactions_analyzed: number;
+  alert_count: number;
+  fraud_prediction_count: number;
+  alert_rate_percent: number;
+  risk_level_distribution: Record<string, number>;
+  probability_distribution: Array<{ bucket: string; count: number }>;
+  version_traffic_counts: Record<string, number>;
+  latency: {
+    avg_ms: number;
+    p50_ms: number;
+    p95_ms: number;
+    max_ms: number;
+  };
+  drift: {
+    status: string;
+    sample_count: number;
+    min_samples_required: number;
+    max_psi: number;
+    avg_psi: number;
+    drifted_features_count?: number;
+    features: Array<{
+      feature: string;
+      psi: number;
+      status: string;
+      train_mean: number;
+      current_mean: number;
+      train_std: number;
+      current_std: number;
+    }>;
+  };
+  recent_inferences: Array<{
+    timestamp_utc: string;
+    correlation_id: string;
+    model_version: string;
+    threshold_used: number;
+    batch_size: number;
+    latency_ms: number;
+  }>;
+  drift_definitions?: Record<string, string>;
+  hasGroundTruthLabels?: boolean;
+  labeledPerformance?: Array<{
+    modelVersion: string;
+    labeledSamples: number;
+    precision: number;
+    recall: number;
+    f1Score: number;
+    confusionMatrix: { tp: number; fp: number; fn: number; tn: number };
+  }>;
 }
 
 export interface PagedResponse<T> {
@@ -146,7 +309,12 @@ export interface TransactionScoreSummary {
   isFraud: boolean;
   isAnomaly: boolean;
   prediction: string;
+  thresholdUsed?: number | null;
+  latencyMs?: number | null;
+  correlationId?: string | null;
+  explanationMethod?: string | null;
   topFeatures: ScoreFeature[];
+  localExplanations?: LocalExplanationFeature[];
   ruleHits: RuleHit[];
   scoredAt: string;
 }

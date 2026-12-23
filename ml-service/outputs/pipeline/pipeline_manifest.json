@@ -1,0 +1,188 @@
+{
+  "pipeline_version": "v2",
+  "preprocessing_version": "v2",
+  "dataset_name": "creditcard_fraud_kaggle",
+  "dataset_version": "v2-76274b691b16",
+  "source_metadata": {
+    "dataset_name": "creditcard_fraud_kaggle",
+    "source_file": "creditcard.csv",
+    "file_size_bytes": 150828752,
+    "sha256": "76274b691b16a6c49d3f159c883398e03ccd6d1ee12d9d8ee38f4b4b98551a89"
+  },
+  "executed_at_utc": "2026-12-23T14:22:02.591745+00:00",
+  "record_counts": {
+    "raw_total": 284807,
+    "cleaned_total": 284807,
+    "train": 170882,
+    "validation": 56963,
+    "test": 56962
+  },
+  "features": {
+    "raw_features": [
+      "Amount",
+      "V1",
+      "V2",
+      "V3",
+      "V4",
+      "V5",
+      "V6",
+      "V7",
+      "V8",
+      "V9",
+      "V10",
+      "V11",
+      "V12",
+      "V13",
+      "V14",
+      "V15",
+      "V16",
+      "V17",
+      "V18",
+      "V19",
+      "V20",
+      "V21",
+      "V22",
+      "V23",
+      "V24",
+      "V25",
+      "V26",
+      "V27",
+      "V28"
+    ],
+    "engineered_features": [
+      "LogAmount",
+      "TimeHourOfDay"
+    ],
+    "all_features": [
+      "Amount",
+      "V1",
+      "V2",
+      "V3",
+      "V4",
+      "V5",
+      "V6",
+      "V7",
+      "V8",
+      "V9",
+      "V10",
+      "V11",
+      "V12",
+      "V13",
+      "V14",
+      "V15",
+      "V16",
+      "V17",
+      "V18",
+      "V19",
+      "V20",
+      "V21",
+      "V22",
+      "V23",
+      "V24",
+      "V25",
+      "V26",
+      "V27",
+      "V28",
+      "LogAmount",
+      "TimeHourOfDay"
+    ],
+    "raw_feature_count": 29,
+    "engineered_feature_count": 2,
+    "total_feature_count": 31,
+    "time_column": "Time",
+    "label_column": "Class"
+  },
+  "label_distribution": {
+    "overall": {
+      "normal": 284315,
+      "fraud": 492,
+      "fraud_rate_percent": 0.172749
+    },
+    "train": {
+      "rows": 170882,
+      "normal_count": 170522,
+      "fraud_count": 360,
+      "fraud_rate_percent": 0.210672,
+      "time_min": 0.0,
+      "time_max": 120395.0,
+      "exact_duplicates_within_split": 640
+    },
+    "validation": {
+      "rows": 56963,
+      "normal_count": 56906,
+      "fraud_count": 57,
+      "fraud_rate_percent": 0.100065,
+      "time_min": 120396.0,
+      "time_max": 145247.0,
+      "exact_duplicates_within_split": 200
+    },
+    "test": {
+      "rows": 56962,
+      "normal_count": 56887,
+      "fraud_count": 75,
+      "fraud_rate_percent": 0.131667,
+      "time_min": 145248.0,
+      "time_max": 172792.0,
+      "exact_duplicates_within_split": 241
+    }
+  },
+  "time_ranges": {
+    "overall": {
+      "min": 0.0,
+      "max": 172792.0
+    },
+    "cutoffs": {
+      "validation_start_time": 120396.0,
+      "test_start_time": 145248.0
+    },
+    "train": {
+      "min": 0.0,
+      "max": 120395.0
+    },
+    "validation": {
+      "min": 120396.0,
+      "max": 145247.0
+    },
+    "test": {
+      "min": 145248.0,
+      "max": 172792.0
+    }
+  },
+  "preprocessing_config": {
+    "cleaning": {
+      "rows_before_cleaning": 284807,
+      "rows_after_cleaning": 284807,
+      "drop_duplicates": false,
+      "duplicates_removed": 0,
+      "sorted_by": "Time",
+      "sort_kind": "mergesort"
+    },
+    "split": {
+      "strategy": "strict_temporal_split",
+      "train_ratio": 0.6,
+      "val_ratio": 0.2,
+      "test_ratio": 0.2
+    },
+    "scaler": {
+      "type": "StandardScaler",
+      "fit_scope": "train_only",
+      "n_features_in": 31
+    },
+    "imbalance_handling_note": "Resampling (nếu dùng) chỉ áp dụng trên tập Train trong Giai đoạn Training; Validation và Test giữ nguyên phân phối thực tế."
+  },
+  "leakage_checks": {
+    "train_max_lt_val_min": true,
+    "val_max_lt_test_min": true,
+    "total_rows_preserved": true
+  },
+  "artifacts": {
+    "prepared_bundle": "C:\\Users\\PC\\fraud-detection\\ml-service\\outputs\\pipeline\\prepared_v2.joblib",
+    "validation_report": "C:\\Users\\PC\\fraud-detection\\ml-service\\outputs\\pipeline\\validation_report.json",
+    "manifest": "C:\\Users\\PC\\fraud-detection\\ml-service\\outputs\\pipeline\\pipeline_manifest.json",
+    "processed_splits": {
+      "train": "C:\\Users\\PC\\fraud-detection\\data\\processed\\v2\\train_data.csv",
+      "val": "C:\\Users\\PC\\fraud-detection\\data\\processed\\v2\\val_data.csv",
+      "test": "C:\\Users\\PC\\fraud-detection\\data\\processed\\v2\\test_data.csv"
+    }
+  }
+}

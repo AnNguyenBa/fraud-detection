@@ -51,11 +51,11 @@ export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  formatNumber(value: number): string {
-    return Number.isFinite(value)
+  formatNumber(value: number | null | undefined, digits = 2): string {
+    return typeof value === 'number' && Number.isFinite(value)
       ? new Intl.NumberFormat('vi-VN', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits
         }).format(value)
       : '—';
   }

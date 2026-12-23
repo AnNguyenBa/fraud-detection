@@ -1,0 +1,6 @@
+model,paradigm,selected,threshold,val_pr_auc,val_roc_auc,val_f1,test_pr_auc,test_roc_auc,test_precision,test_recall,test_f1,test_tp,test_fp,test_fn,test_tn,training_time_sec
+dummy_most_frequent,supervised,False,0.5,0.001001,0.5,0.0,0.001317,0.5,0.0,0.0,0.0,0,0,75,56887,0.0278
+logistic_regression,supervised,False,0.999875,0.778426,0.973204,0.722689,0.752768,0.983654,0.723684,0.733333,0.728477,55,21,20,56866,1.6986
+random_forest,supervised,True,0.346123,0.773485,0.95204,0.843137,0.820466,0.966703,0.863636,0.76,0.808511,57,9,18,56878,94.488
+hist_gradient_boosting,supervised,False,0.974871,0.724081,0.9681,0.783505,0.722776,0.973199,0.961538,0.666667,0.787402,50,2,25,56885,1.2426
+isolation_forest,unsupervised,False,0.990561,0.024012,0.941603,0.060258,0.04526,0.954027,0.072464,0.466667,0.125448,35,448,40,56439,0.5749

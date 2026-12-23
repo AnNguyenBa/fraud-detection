@@ -85,7 +85,10 @@ def test_score_success(client, headers, valid_transaction):
 
     assert data["status"] == "SUCCESS"
     assert data["total"] == 1
-    assert data["model_version"] == "v1"
+    assert data["model_version"] in {"v1", "v2"}
+    assert data["correlation_id"]
+    assert data["latency_ms"] >= 0
+    assert 0 < data["threshold_used"] < 1
 
     result = data["results"][0]
 
@@ -96,6 +99,8 @@ def test_score_success(client, headers, valid_transaction):
     assert result["risk_level"] in {"THAP", "TRUNG_BINH", "CAO"}
     assert result["prediction"] in {"FRAUD", "NORMAL"}
     assert len(result["top_features"]) == 5
+    assert result["explanation_method"] == "tree_shap"
+    assert len(result["local_explanations"]) == 5
 
 
 def test_score_missing_feature(client, headers, valid_transaction):
@@ -211,20 +216,25 @@ def test_metrics_endpoint_returns_rf_and_if_metrics(client, headers):
     assert data["dataset_summary"]["total_transactions"] == 284807
 
 
-def test_missing_model_returns_503(monkeypatch, headers, valid_transaction):
+def test_missing_model_returns_503(monkeypatch, client, headers, valid_transaction):
+    saved_package = getattr(app.state, "model_package", None)
+    saved_error = getattr(app.state, "model_error", None)
     monkeypatch.setenv("ML_API_KEY", API_KEY)
     monkeypatch.setenv("ML_MODEL_PATH", "models/non_existent_model.joblib")
 
-    with TestClient(app) as unready_client:
-        health = unready_client.get("/health", headers=headers)
-        score = unready_client.post(
-            "/score",
-            headers=headers,
-            json={"transactions": [valid_transaction]},
-        )
-
-    assert health.status_code == 503
-    assert score.status_code == 503
+    try:
+        with TestClient(app) as unready_client:
+            health = unready_client.get("/health", headers=headers)
+            score = unready_client.post(
+                "/score",
+                headers=headers,
+                json={"transactions": [valid_transaction]},
+            )
+        assert health.status_code == 503
+        assert score.status_code == 503
+    finally:
+        app.state.model_package = saved_package
+        app.state.model_error = saved_error
 
 
 def test_missing_api_key_config_returns_503(monkeypatch, client, headers, valid_transaction):
@@ -236,3 +246,38 @@ def test_missing_api_key_config_returns_503(monkeypatch, client, headers, valid_
     )
 
     assert response.status_code == 503
+
+
+def test_live_ready_registry_and_monitoring_endpoints(client, headers, valid_transaction):
+    assert client.get("/live").status_code == 200
+    ready = client.get("/ready", headers=headers)
+    assert ready.status_code == 200
+    assert ready.json()["status"] == "READY"
+
+    # Kiểm tra Correlation ID được giữ nguyên khi client truyền lên.
+    scored = client.post(
+        "/score",
+        headers={**headers, "X-Correlation-ID": "trace-abc-123"},
+        json={"transactions": [valid_transaction]},
+    )
+    assert scored.status_code == 200
+    assert scored.headers.get("X-Correlation-ID") == "trace-abc-123"
+    assert scored.json()["correlation_id"] == "trace-abc-123"
+
+    # Kiểm tra A/B model routing sang v2 nếu đã đăng ký.
+    reg = client.get("/registry", headers=headers)
+    assert reg.status_code == 200
+    reg_data = reg.json()
+    assert "v1" in reg_data["versions"]
+    if "v2" in reg_data["versions"]:
+        scored_v2 = client.post(
+            "/score",
+            headers={**headers, "X-Model-Version": "v2"},
+            json={"transactions": [valid_transaction]},
+        )
+        assert scored_v2.status_code == 200
+        assert scored_v2.json()["model_version"] == "v2"
+
+    mon = client.get("/monitoring/summary", headers=headers)
+    assert mon.status_code == 200
+    assert mon.json()["total_transactions_analyzed"] >= 1
