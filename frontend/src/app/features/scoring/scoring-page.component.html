@@ -1,65 +1,65 @@
 <section class="page-heading">
   <div>
-    <span class="eyebrow">PHÂN TÍCH GIAO DỊCH TRỰC TUYẾN</span>
-    <h1>Phát hiện gian lận</h1>
-    <p>Nhập thông tin giao dịch để kiểm tra rủi ro gian lận theo thời gian thực qua hệ thống chấm điểm tập trung.</p>
+    <span class="eyebrow">KIỂM TRA &amp; PHÂN TÍCH</span>
+    <h1>Kiểm tra giao dịch</h1>
+    <p>Tải tệp danh sách giao dịch, bật luồng chạy thử tự động hoặc nhập từng giao dịch để đánh giá nguy cơ rủi ro.</p>
   </div>
 </section>
 
-<div class="architecture-strip panel" role="note" aria-label="Quy trình thẩm định giao dịch">
+<div class="architecture-strip panel" role="note" aria-label="Quy trình xử lý">
   <div class="flow-steps">
-    <strong>Quy trình thẩm định:</strong>
-    <span>1. Kiểm tra dữ liệu đầu vào</span>
+    <strong>Quy trình xử lý:</strong>
+    <span>1. Nạp thông tin giao dịch</span>
     <b>→</b>
-    <span>2. Chấm điểm rủi ro đa mô hình</span>
+    <span>2. Đánh giá mức độ rủi ro</span>
     <b>→</b>
-    <span>3. Phân tích yếu tố ảnh hưởng (SHAP)</span>
+    <span>3. Phân tích các yếu tố ảnh hưởng</span>
     <b>→</b>
-    <span>4. Lưu hồ sơ &amp; Khởi tạo cảnh báo nếu vượt ngưỡng</span>
+    <span>4. Tự động tạo hồ sơ cảnh báo nếu vượt ngưỡng</span>
   </div>
 </div>
 
-<section class="panel stream-panel" aria-label="Bộ giả lập luồng giao dịch thời gian thực">
+<section class="panel stream-panel" aria-label="Chạy thử luồng giao dịch tự động">
   <div class="panel-header">
     <div>
-      <span class="eyebrow">LUỒNG GIAO DỊCH MÔ PHỎNG</span>
-      <h2>Giả lập luồng giao dịch thời gian thực</h2>
+      <span class="eyebrow">CHẠY THỬ TỰ ĐỘNG</span>
+      <h2>Mô phỏng luồng giao dịch trực tiếp</h2>
     </div>
     <span class="badge" [class]="liveStream.running() ? 'badge-success' : 'badge-neutral'">
-      {{ liveStream.running() ? 'Đang phát luồng' : 'Đã tạm dừng' }}
+      {{ liveStream.running() ? 'Đang chạy tự động' : 'Đang tạm dừng' }}
     </span>
   </div>
 
   <div class="panel-body">
     <div class="stream-controls">
       <div class="stream-field">
-        <label class="field-label" for="stream-scenario">Kịch bản luồng</label>
+        <label class="field-label" for="stream-scenario">Kịch bản chạy thử</label>
         <select id="stream-scenario" class="field-control" [ngModel]="liveStream.scenario()"
           (ngModelChange)="onScenarioChange($event)">
-          <option value="MIXED">Hỗn hợp thực tế (65% An toàn · 20% Nghi ngờ · 15% Gian lận)</option>
-          <option value="HIGH_RISK">Tỷ lệ rủi ro cao (Kiểm thử phát sinh cảnh báo)</option>
+          <option value="MIXED">Hỗn hợp thực tế (65% An toàn · 20% Cần lưu ý · 15% Rủi ro cao)</option>
+          <option value="HIGH_RISK">Nhiều giao dịch rủi ro cao (Kiểm thử phát sinh cảnh báo)</option>
           <option value="NORMAL">Lưu lượng thông thường (92% An toàn)</option>
         </select>
       </div>
 
       <div class="stream-field stream-field-sm">
-        <label class="field-label" for="stream-interval">Tần suất</label>
+        <label class="field-label" for="stream-interval">Tốc độ gửi</label>
         <select id="stream-interval" class="field-control" [ngModel]="liveStream.intervalMs()"
           (ngModelChange)="onIntervalChange($event)">
-          <option [ngValue]="1500">1,5 giây / GD</option>
-          <option [ngValue]="2500">2,5 giây / GD</option>
-          <option [ngValue]="5000">5 giây / GD</option>
+          <option [ngValue]="1500">1,5 giây / giao dịch</option>
+          <option [ngValue]="2500">2,5 giây / giao dịch</option>
+          <option [ngValue]="5000">5 giây / giao dịch</option>
         </select>
       </div>
 
       <div class="stream-buttons">
         <button type="button" class="button" [class.button-primary]="!liveStream.running()"
           [class.button-danger]="liveStream.running()" (click)="toggleStream()">
-          {{ liveStream.running() ? 'Dừng phát luồng' : 'Bắt đầu phát luồng' }}
+          {{ liveStream.running() ? 'Dừng chạy thử' : 'Bắt đầu chạy thử' }}
         </button>
         <button type="button" class="button button-secondary" (click)="liveStream.sendSingle()"
           [disabled]="liveStream.inFlight()">
-          Gửi 1 giao dịch mẫu
+          Thử 1 giao dịch mẫu
         </button>
         @if (liveStream.events().length > 0) {
         <button type="button" class="button button-secondary" (click)="liveStream.clearLog()">
@@ -72,8 +72,8 @@
     <div class="stream-stats">
       <div><span>Đã gửi:</span><strong class="num">{{ liveStream.totalSent() }}</strong></div>
       <div><span>Phát hiện rủi ro cao:</span><strong class="num value-danger">{{ liveStream.fraudDetectedCount() }}</strong></div>
-      <div><span>Cảnh báo phát sinh:</span><strong class="num value-warn">{{ liveStream.alertsCreatedCount() }}</strong></div>
-      <div><span>Trạng thái xử lý:</span><strong>{{ liveStream.inFlight() ? 'Đang chấm điểm…' : 'Sẵn sàng' }}</strong></div>
+      <div><span>Cảnh báo đã tạo:</span><strong class="num value-warn">{{ liveStream.alertsCreatedCount() }}</strong></div>
+      <div><span>Tình trạng:</span><strong>{{ liveStream.inFlight() ? 'Đang đánh giá…' : 'Sẵn sàng' }}</strong></div>
     </div>
 
     @if (liveStream.lastError()) {
@@ -88,14 +88,14 @@
         <tr>
           <th class="num">#</th>
           <th>Thời điểm</th>
-          <th>Txn ID</th>
-          <th class="num">Amount</th>
-          <th class="num">Fraud Prob.</th>
-          <th class="num">Anomaly</th>
+          <th>Mã giao dịch</th>
+          <th class="num">Số tiền</th>
+          <th class="num">Nguy cơ</th>
+          <th class="num">Độ bất thường</th>
           <th>Mức rủi ro</th>
-          <th>Model</th>
+          <th>Phiên bản</th>
           <th>Cảnh báo</th>
-          <th class="num">Latency</th>
+          <th class="num">Thời gian xử lý</th>
         </tr>
       </thead>
       <tbody>
@@ -132,11 +132,11 @@
 <section class="panel upload-panel" aria-label="Tải lên tệp giao dịch">
   <div class="panel-header">
     <div>
-      <span class="eyebrow">NHẬP DỮ LIỆU HÀNG LOẠT</span>
-      <h2>Tải lên tệp giao dịch (CSV / JSON)</h2>
+      <span class="eyebrow">NHẬP HÀNG LOẠT TỪ TỆP</span>
+      <h2>Tải lên danh sách giao dịch (Excel CSV / JSON)</h2>
     </div>
     <button type="button" class="button button-secondary btn-sm" (click)="downloadSampleCsv()" [disabled]="loading()">
-      Tải tệp CSV mẫu
+      Tải tệp mẫu về máy
     </button>
   </div>
 
@@ -144,8 +144,8 @@
     <div class="dropzone" [class.dragging]="uploadDragging()" (dragover)="onDragOver($event)"
       (dragleave)="onDragLeave($event)" (drop)="onDrop($event)">
       <div class="dropzone-copy">
-        <strong>Kéo thả tệp <code>.csv</code> hoặc <code>.json</code> vào đây để nạp nhanh vào lô chấm điểm</strong>
-        <span>Yêu cầu có đủ các cột <code>Time</code>, <code>V1–V28</code>, <code>Amount</code> (tối đa 1.000 giao dịch/lô, dung lượng ≤ 5 MB).</span>
+        <strong>Kéo thả tệp <code>.csv</code> hoặc <code>.json</code> vào đây để nạp nhanh nhiều giao dịch</strong>
+        <span>Tệp cần có đủ các cột: Thời gian (<code>Time</code>), Số tiền (<code>Amount</code>) và 28 chỉ số <code>V1–V28</code> (tối đa 1.000 giao dịch/lần).</span>
       </div>
       <div>
         <input #fileInput type="file" accept=".csv,.json,text/csv,application/json" hidden
@@ -163,19 +163,93 @@
     @if (uploadSuccess()) {
     <div class="success-banner" role="status" style="margin-top: .75rem; margin-bottom: 0;">{{ uploadSuccess() }}</div>
     }
+
+    @if (uploadedBatch(); as batch) {
+    <div class="uploaded-preview">
+      <div class="uploaded-preview-head">
+        <div>
+          <strong>Tệp đã sẵn sàng: {{ batch.fileName }}</strong>
+          <span class="badge badge-info">{{ batch.transactions.length }} giao dịch hợp lệ</span>
+        </div>
+        <div class="stream-buttons">
+          <button type="button" class="button button-secondary btn-sm" (click)="clearUploadedBatch()" [disabled]="loading()">
+            Xóa tệp đã nạp
+          </button>
+          <button type="button" class="button button-primary" (click)="submitUploadedBatch()" [disabled]="loading()">
+            {{ loading() ? 'Đang kiểm tra…' : 'Kiểm tra ngay (' + batch.transactions.length + ' giao dịch)' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrap uploaded-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th class="num">Mốc thời gian</th>
+              <th class="num">Số tiền</th>
+              <th class="num">V1</th>
+              <th class="num">V2</th>
+              <th class="num">V14</th>
+              <th class="num">V17</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of pagedUploadedRows(); track entry.rowNumber) {
+            <tr>
+              <td class="num mono-cell">{{ entry.rowNumber }}</td>
+              <td class="num">{{ formatNumber(entry.row.time, 0) }}</td>
+              <td class="num"><strong>{{ formatNumber(entry.row.amount) }}</strong></td>
+              <td class="num mono-cell">{{ formatNumber(entry.row['v1'], 4) }}</td>
+              <td class="num mono-cell">{{ formatNumber(entry.row['v2'], 4) }}</td>
+              <td class="num mono-cell">{{ formatNumber(entry.row['v14'], 4) }}</td>
+              <td class="num mono-cell">{{ formatNumber(entry.row['v17'], 4) }}</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+
+        <div class="pagination-bar">
+          <span>
+            Hiển thị dòng <strong>{{ uploadRangeStart() }}–{{ uploadRangeEnd() }}</strong> /
+            <strong>{{ batch.transactions.length }}</strong> giao dịch
+          </span>
+          <div class="pagination-actions">
+            <label for="upload-page-size" class="muted" style="font-size:.78rem;">Mỗi trang:</label>
+            <select id="upload-page-size" class="field-control" style="width:auto; min-height:30px; padding:.2rem .5rem; font-size:.78rem;"
+              [ngModel]="uploadPageSize()" (ngModelChange)="onUploadPageSizeChange($event)">
+              <option [ngValue]="10">10</option>
+              <option [ngValue]="20">20</option>
+              <option [ngValue]="50">50</option>
+              <option [ngValue]="100">100</option>
+            </select>
+            <button type="button" class="button button-secondary btn-sm" (click)="goToUploadPage(0)"
+              [disabled]="uploadPage() <= 0">« Đầu</button>
+            <button type="button" class="button button-secondary btn-sm" (click)="goToUploadPage(uploadPage() - 1)"
+              [disabled]="uploadPage() <= 0">‹ Trước</button>
+            <span class="mono-cell" style="padding: 0 .35rem;">Trang {{ uploadPage() + 1 }} / {{ uploadTotalPages() }}</span>
+            <button type="button" class="button button-secondary btn-sm" (click)="goToUploadPage(uploadPage() + 1)"
+              [disabled]="uploadPage() + 1 >= uploadTotalPages()">Sau ›</button>
+            <button type="button" class="button button-secondary btn-sm" (click)="goToUploadPage(uploadTotalPages() - 1)"
+              [disabled]="uploadPage() + 1 >= uploadTotalPages()">Cuối »</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    }
   </div>
 </section>
 
 <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
   <div class="batch-toolbar panel">
     <div class="batch-meta">
-      <strong>Danh sách lô giao dịch gửi chấm điểm:</strong>
+      <strong>Danh sách giao dịch chuẩn bị kiểm tra:</strong>
       <span class="badge badge-info">{{ transactions.length }} / 1.000 giao dịch</span>
     </div>
     <div class="batch-actions">
       <button class="button button-secondary btn-sm" type="button" (click)="addTransaction()"
         [disabled]="transactions.length >= 1000 || loading()">
-        + Thêm giao dịch vào lô
+        + Thêm giao dịch
       </button>
     </div>
   </div>
@@ -187,7 +261,7 @@
         <div class="txn-header-left">
           <span class="mono-cell"><strong>GIAO DỊCH #{{ (index + 1).toString().padStart(2, '0') }}</strong></span>
           <span class="badge" [class]="transaction.valid ? 'badge-success' : 'badge-neutral'">
-            {{ transaction.valid ? 'Dữ liệu hợp lệ' : 'Đặc trưng: ' + filledFeatureCount(index) + '/28' }}
+            {{ transaction.valid ? 'Đã đủ thông tin' : 'Chỉ số: ' + filledFeatureCount(index) + '/28' }}
           </span>
         </div>
 
@@ -208,22 +282,22 @@
           <div class="section-caption">1. Thông tin giao dịch cơ bản (Bắt buộc)</div>
           <div class="basic-grid">
             <div class="field-item">
-              <label class="field-label" [for]="'txn-time-' + index">Thời gian giao dịch — Time (giây ≥ 0) *</label>
+              <label class="field-label" [for]="'txn-time-' + index">Mốc thời gian giao dịch (giây ≥ 0) *</label>
               <input [id]="'txn-time-' + index" class="field-control" type="number" step="any" min="0"
                 formControlName="time" [class.invalid]="hasFieldError(transaction, 'time')"
                 placeholder="VD: 150000" />
               @if (hasFieldError(transaction, 'time')) {
-              <small class="field-error">Bắt buộc nhập số giây không âm.</small>
+              <small class="field-error">Vui lòng nhập số giây lớn hơn hoặc bằng 0.</small>
               }
             </div>
 
             <div class="field-item">
-              <label class="field-label" [for]="'txn-amount-' + index">Số tiền giao dịch — Amount (≥ 0) *</label>
+              <label class="field-label" [for]="'txn-amount-' + index">Số tiền giao dịch (≥ 0) *</label>
               <input [id]="'txn-amount-' + index" class="field-control" type="number" step="any" min="0"
                 formControlName="amount" [class.invalid]="hasFieldError(transaction, 'amount')"
                 placeholder="VD: 100.50" />
               @if (hasFieldError(transaction, 'amount')) {
-              <small class="field-error">Bắt buộc nhập số tiền không âm.</small>
+              <small class="field-error">Vui lòng nhập số tiền lớn hơn hoặc bằng 0.</small>
               }
             </div>
           </div>
@@ -231,8 +305,8 @@
 
         <details class="features-disclosure" [open]="index === 0">
           <summary>
-            <span>2. Bộ đặc trưng chuẩn hóa V1–V28 (phân chia 4 nhóm)</span>
-            <span class="summary-meta">Đã nhập {{ filledFeatureCount(index) }}/28 đặc trưng</span>
+            <span>2. Bộ 28 chỉ số hành vi giao dịch (V1–V28 · dữ liệu mã hóa bảo mật)</span>
+            <span class="summary-meta">Đã nhập {{ filledFeatureCount(index) }}/28 chỉ số</span>
           </summary>
 
           <div class="feature-groups-grid">
@@ -247,7 +321,7 @@
                     [formControlName]="feature" [class.invalid]="hasFieldError(transaction, feature)"
                     placeholder="0.00" />
                   @if (hasFieldError(transaction, feature)) {
-                  <small class="field-error">Thiếu số</small>
+                  <small class="field-error">Cần nhập số</small>
                   }
                 </div>
                 }
@@ -272,10 +346,10 @@
   <div class="submit-bar panel">
     <div class="submit-info">
       <strong>Kiểm tra trước khi gửi:</strong>
-      <span>Kết quả chấm điểm và cảnh báo phát sinh sẽ được ghi nhận tự động vào sổ giao dịch.</span>
+      <span>Kết quả phân tích và hồ sơ cảnh báo (nếu phát sinh) sẽ được tự động lưu vào Sổ giao dịch.</span>
     </div>
     <button class="button button-primary submit-button" type="submit" [disabled]="loading()">
-      {{ loading() ? 'Đang phân tích và chấm điểm…' : 'Gửi chấm điểm (' + transactions.length + ' giao dịch)' }}
+      {{ loading() ? 'Đang kiểm tra và phân tích…' : 'Kiểm tra ngay (' + transactions.length + ' giao dịch)' }}
     </button>
   </div>
 </form>

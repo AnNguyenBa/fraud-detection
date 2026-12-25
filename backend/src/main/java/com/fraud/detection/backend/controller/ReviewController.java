@@ -21,7 +21,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/reviews")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('QUAN_LY', 'NHAN_VIEN')")
+@PreAuthorize("hasAnyRole('CHECKER', 'MAKER')")
 public class ReviewController {
 
     private final ReviewService reviewService;
@@ -37,7 +37,9 @@ public class ReviewController {
             @Valid @RequestBody AlertReviewCreateRequest request,
             Authentication authentication
     ) {
+        boolean isChecker = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_CHECKER".equals(authority.getAuthority()));
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(reviewService.createReview(alertId, request, authentication.getName()));
+                .body(reviewService.createReview(alertId, request, authentication.getName(), isChecker));
     }
 }

@@ -1,4 +1,4 @@
-export type UserRole = 'QUAN_LY' | 'NHAN_VIEN';
+export type UserRole = 'CHECKER' | 'MAKER';
 export type RiskLevel = 'THAP' | 'TRUNG_BINH' | 'CAO';
 export type TransactionStatus = 'CHO_CHAM' | 'DA_CHAM' | 'LOI_CHAM';
 export type AlertStatus = 'MOI' | 'DANG_XEM' | 'DA_DONG';

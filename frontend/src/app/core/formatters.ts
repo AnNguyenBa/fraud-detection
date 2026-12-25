@@ -41,7 +41,7 @@ export function riskLabel(riskLevel: string | null | undefined): string {
     case 'CAO':
       return 'Rủi ro cao';
     case 'TRUNG_BINH':
-      return 'Nghi ngờ';
+      return 'Cần lưu ý';
     case 'THAP':
       return 'An toàn';
     default:
@@ -65,11 +65,11 @@ export function riskBadgeClass(riskLevel: string | null | undefined): string {
 export function txnStatusLabel(status: string | null | undefined): string {
   switch (status) {
     case 'DA_CHAM':
-      return 'Đã chấm điểm';
+      return 'Đã kiểm tra';
     case 'CHO_CHAM':
-      return 'Chờ chấm điểm';
+      return 'Chờ kiểm tra';
     case 'LOI_CHAM':
-      return 'Lỗi chấm điểm';
+      return 'Lỗi xử lý';
     default:
       return status || '—';
   }
@@ -121,7 +121,7 @@ export function verdictLabel(verdict: string | null | undefined): string {
     case 'BINH_THUONG':
       return 'Giao dịch bình thường';
     case 'CAN_XEM_THEM':
-      return 'Cần xem thêm';
+      return 'Cần xác minh thêm';
     default:
       return verdict || '—';
   }
@@ -130,9 +130,9 @@ export function verdictLabel(verdict: string | null | undefined): string {
 export function predictionLabel(prediction: string | null | undefined): string {
   switch (prediction) {
     case 'FRAUD':
-      return 'Gian lận (FRAUD)';
+      return 'Nghi ngờ gian lận';
     case 'NORMAL':
-      return 'Bình thường (NORMAL)';
+      return 'Giao dịch bình thường';
     default:
       return 'Chưa có kết luận';
   }

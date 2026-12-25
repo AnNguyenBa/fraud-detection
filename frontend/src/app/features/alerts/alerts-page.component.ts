@@ -1,7 +1,7 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { Subscription, finalize } from 'rxjs';
 import { AlertService } from '../../core/alert.service';
 import {
   AlertDetail,
@@ -10,6 +10,7 @@ import {
   PagedResponse,
   ReviewVerdict
 } from '../../core/api.models';
+import { AuthService } from '../../core/auth.service';
 import { csvTimestampSuffix, downloadCsvFile } from '../../core/csv-export';
 import {
   alertStatusBadgeClass,
@@ -31,13 +32,16 @@ import { httpErrorMessage } from '../../core/http-error-message';
   templateUrl: './alerts-page.component.html',
   styleUrl: './alerts-page.component.scss'
 })
-export class AlertsPageComponent implements OnInit {
+export class AlertsPageComponent implements OnInit, OnDestroy {
   private readonly alertService = inject(AlertService);
+  private readonly auth = inject(AuthService);
+  private sessionSub?: Subscription;
 
   readonly loading = signal(false);
   readonly exporting = signal(false);
   readonly detailLoading = signal(false);
   readonly saving = signal(false);
+  readonly isChecker = signal(false);
   readonly errorMessage = signal('');
   readonly detailError = signal('');
 
@@ -70,7 +74,16 @@ export class AlertsPageComponent implements OnInit {
   readonly predictionLabel = predictionLabel;
 
   ngOnInit(): void {
+    this.sessionSub = this.auth.currentUser$.subscribe((session) => {
+      const checker =
+        session?.roles.some((r) => r.replace(/^ROLE_/, '') === 'CHECKER') ?? false;
+      this.isChecker.set(checker);
+    });
     this.loadAlerts();
+  }
+
+  ngOnDestroy(): void {
+    this.sessionSub?.unsubscribe();
   }
 
   applyFilters(): void {

@@ -20,13 +20,13 @@ public class UserController {
     private final UserService userService;
 
     @GetMapping
-    @PreAuthorize("hasRole('QUAN_LY')")
+    @PreAuthorize("hasRole('CHECKER')")
     public ResponseEntity<List<UserInfoResponse>> getAllUsers() {
         return ResponseEntity.ok(userService.getAllUsers());
     }
 
     @GetMapping("/profile")
-    @PreAuthorize("hasAnyRole('QUAN_LY', 'NHAN_VIEN')")
+    @PreAuthorize("hasAnyRole('CHECKER', 'MAKER')")
     public ResponseEntity<UserInfoResponse> getProfile(Authentication authentication) {
         return ResponseEntity.ok(userService.getProfile(authentication.getName()));
     }

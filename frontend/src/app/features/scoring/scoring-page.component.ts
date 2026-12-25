@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import {
   FormArray,
   FormControl,
@@ -70,6 +70,36 @@ export class ScoringPageComponent {
   readonly uploadSuccess = signal('');
   readonly uploadError = signal('');
   readonly uploadFileName = signal('');
+  readonly uploadedBatch = signal<{ fileName: string; transactions: ScoringTransaction[] } | null>(null);
+  readonly uploadPage = signal(0);
+  readonly uploadPageSize = signal(20);
+
+  readonly uploadTotalPages = computed(() => {
+    const total = this.uploadedBatch()?.transactions.length ?? 0;
+    return Math.max(1, Math.ceil(total / this.uploadPageSize()));
+  });
+
+  readonly pagedUploadedRows = computed(() => {
+    const batch = this.uploadedBatch();
+    if (!batch) {
+      return [];
+    }
+    const start = this.uploadPage() * this.uploadPageSize();
+    return batch.transactions.slice(start, start + this.uploadPageSize()).map((row, idx) => ({
+      row,
+      rowNumber: start + idx + 1
+    }));
+  });
+
+  readonly uploadRangeStart = computed(() => {
+    const total = this.uploadedBatch()?.transactions.length ?? 0;
+    return total === 0 ? 0 : this.uploadPage() * this.uploadPageSize() + 1;
+  });
+
+  readonly uploadRangeEnd = computed(() => {
+    const total = this.uploadedBatch()?.transactions.length ?? 0;
+    return Math.min(total, (this.uploadPage() + 1) * this.uploadPageSize());
+  });
 
   addTransaction(): void {
     if (this.transactions.length < 1000) {
@@ -165,6 +195,33 @@ export class ScoringPageComponent {
     }
   }
 
+  clearUploadedBatch(): void {
+    this.uploadedBatch.set(null);
+    this.uploadPage.set(0);
+    this.uploadSuccess.set('');
+    this.uploadError.set('');
+    this.uploadFileName.set('');
+  }
+
+  goToUploadPage(targetPage: number): void {
+    if (targetPage >= 0 && targetPage < this.uploadTotalPages()) {
+      this.uploadPage.set(targetPage);
+    }
+  }
+
+  onUploadPageSizeChange(size: number): void {
+    this.uploadPageSize.set(Number(size));
+    this.uploadPage.set(0);
+  }
+
+  submitUploadedBatch(): void {
+    const batch = this.uploadedBatch();
+    if (!batch || batch.transactions.length === 0) {
+      return;
+    }
+    this.sendScoringRequest(batch.transactions);
+  }
+
   private async applyUploadedFile(file: File): Promise<void> {
     this.uploadError.set('');
     this.uploadSuccess.set('');
@@ -178,29 +235,14 @@ export class ScoringPageComponent {
     try {
       const content = await file.text();
       const parsed = parseTransactionFile(file.name, content);
-      const isInitialEmptyRow =
-        this.transactions.length === 1 &&
-        this.transactions.at(0).pristine &&
-        this.filledFeatureCount(0) === 0 &&
-        this.transactions.at(0).controls['time'].value === null &&
-        this.transactions.at(0).controls['amount'].value === null;
-
-      if (isInitialEmptyRow) {
-        this.transactions.clear();
-      } else if (this.transactions.length + parsed.transactions.length > MAX_BATCH_TRANSACTIONS) {
-        this.uploadError.set(
-          `Tổng số giao dịch sau khi thêm (${this.transactions.length + parsed.transactions.length}) vượt quá giới hạn ${MAX_BATCH_TRANSACTIONS} giao dịch/lô.`
-        );
-        return;
-      }
-
-      for (const txn of parsed.transactions) {
-        this.transactions.push(this.createTransaction(txn));
-      }
-
+      this.uploadedBatch.set({
+        fileName: file.name,
+        transactions: parsed.transactions
+      });
+      this.uploadPage.set(0);
       this.uploadFileName.set(file.name);
       this.uploadSuccess.set(
-        `Đã nạp ${parsed.transactions.length} giao dịch từ tệp "${file.name}". Kiểm tra danh sách bên dưới và nhấn "Gửi chấm điểm".`
+        `Đã đọc xong ${parsed.transactions.length} giao dịch từ tệp "${file.name}". Nhấn "Kiểm tra ngay (${parsed.transactions.length} giao dịch)" để xử lý.`
       );
     } catch (error: unknown) {
       this.uploadError.set(
@@ -215,18 +257,16 @@ export class ScoringPageComponent {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.errorMessage.set(
-        'Dữ liệu chưa hợp lệ: Vui lòng nhập đầy đủ Time (>= 0), Amount (>= 0) và đủ 28 đặc trưng V1–V28 cho từng giao dịch.'
+        'Dữ liệu chưa hợp lệ: Vui lòng nhập đầy đủ mốc thời gian (≥ 0), số tiền (≥ 0) và đủ 28 chỉ số V1–V28.'
       );
       return;
     }
 
-    let request: ScoreRequest;
+    let transactions: ScoringTransaction[];
     try {
-      request = {
-        transactions: this.transactions.controls.map((group) =>
-          this.toTransaction(group.getRawValue())
-        )
-      };
+      transactions = this.transactions.controls.map((group) =>
+        this.toTransaction(group.getRawValue())
+      );
     } catch (error: unknown) {
       this.errorMessage.set(
         error instanceof Error ? error.message : 'Giá trị giao dịch phải là số hữu hạn.'
@@ -234,9 +274,15 @@ export class ScoringPageComponent {
       return;
     }
 
+    this.sendScoringRequest(transactions);
+  }
+
+  private sendScoringRequest(transactions: ScoringTransaction[]): void {
+    const request: ScoreRequest = { transactions };
+    this.errorMessage.set('');
     this.loading.set(true);
     this.statusMessage.set(
-      `Đang gửi ${request.transactions.length} giao dịch vào hệ thống chấm điểm rủi ro…`
+      `Đang gửi ${request.transactions.length} giao dịch vào hệ thống kiểm tra rủi ro…`
     );
 
     this.scoring
@@ -255,7 +301,7 @@ export class ScoringPageComponent {
             response.total !== request.transactions.length ||
             response.results.length !== request.transactions.length
           ) {
-            this.errorMessage.set('Máy chủ trả về kết quả chấm điểm không đầy đủ hoặc không thành công.');
+            this.errorMessage.set('Máy chủ trả về kết quả đánh giá không đầy đủ hoặc không thành công.');
             return;
           }
 

@@ -1,32 +1,142 @@
 <section class="page-heading">
   <div>
-    <span class="eyebrow">PHÂN TÍCH RỦI RO · KẾT QUẢ MÔ HÌNH</span>
-    <h1>Kết quả chấm điểm &amp; Giải thích SHAP</h1>
-    <p>Phân tích xác suất gian lận, đóng góp SHAP cục bộ cho từng giao dịch và mức độ quan trọng toàn cục của mô hình.</p>
+    <span class="eyebrow">KIỂM TRA &amp; PHÂN TÍCH</span>
+    <h1>Kết quả phân tích rủi ro</h1>
+    <p>Xem tổng hợp lô giao dịch đã kiểm tra, lọc theo mức rủi ro và bấm <strong>Chi tiết</strong> trên từng dòng để mở biểu đồ phân tích.</p>
   </div>
   <div class="heading-actions">
-    <a class="button button-primary" routerLink="/scoring">Yêu cầu chấm điểm mới</a>
+    <a class="button button-primary" routerLink="/scoring">Kiểm tra giao dịch mới</a>
   </div>
 </section>
 
 @if (resultStore.results().length) {
-<div class="success-banner" role="status">
-  Đã hoàn tất chấm điểm cho <strong>{{ resultStore.results().length }}</strong> giao dịch trong phiên hiện tại.
-</div>
+<section class="summary-strip" aria-label="Tổng hợp kết quả lô">
+  <article class="panel summary-cell">
+    <span>Tổng giao dịch đã kiểm tra</span>
+    <strong class="num">{{ resultStore.results().length }}</strong>
+  </article>
+  <article class="panel summary-cell danger">
+    <span>Rủi ro cao</span>
+    <strong class="num">{{ highRiskCount() }}</strong>
+  </article>
+  <article class="panel summary-cell warn">
+    <span>Cần lưu ý</span>
+    <strong class="num">{{ mediumRiskCount() }}</strong>
+  </article>
+  <article class="panel summary-cell safe">
+    <span>An toàn</span>
+    <strong class="num">{{ safeCount() }}</strong>
+  </article>
+</section>
 
-<section class="result-list">
-  @for (item of resultStore.results(); track $index; let index = $index) {
-  <app-score-visualization [item]="item" [index]="index" />
-  }
+<section class="panel summary-table-panel">
+  <div class="panel-header">
+    <div>
+      <span class="eyebrow">DANH SÁCH KẾT QUẢ</span>
+      <h2>Chi tiết từng giao dịch ({{ filteredItems().length }} giao dịch)</h2>
+    </div>
+    <button type="button" class="button button-secondary btn-sm" (click)="toggleRiskOnly()">
+      {{ riskOnly() ? 'Hiện tất cả giao dịch' : 'Chỉ xem Rủi ro cao & Cần lưu ý' }}
+    </button>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th class="num">#</th>
+          <th>Mã giao dịch</th>
+          <th class="num">Số tiền</th>
+          <th class="num">Nguy cơ gian lận</th>
+          <th class="num">Độ bất thường</th>
+          <th>Mức độ rủi ro</th>
+          <th>Hồ sơ cảnh báo</th>
+          <th>Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (entry of pagedTableItems(); track entry.item.result.txn_id ?? entry.originalIndex) {
+        <tr [class.row-selected]="selectedEntry()?.originalIndex === entry.originalIndex">
+          <td class="num mono-cell">{{ entry.originalIndex + 1 }}</td>
+          <td class="mono-cell">{{ entry.item.result.txn_id ? '#' + entry.item.result.txn_id : '—' }}</td>
+          <td class="num"><strong>{{ formatNumber(entry.item.input.amount) }}</strong></td>
+          <td class="num"><strong>{{ formatNumber(entry.item.result.fraud_probability) }}%</strong></td>
+          <td class="num">{{ formatNumber(entry.item.result.anomaly_score) }}/100</td>
+          <td>
+            <span class="badge" [class]="riskBadgeClass(entry.item.result.risk_level)">
+              {{ riskLabel(entry.item.result.risk_level) }}
+            </span>
+          </td>
+          <td>
+            @if (entry.item.result.alert_id) {
+            <a routerLink="/alerts" class="badge badge-danger">CB #{{ entry.item.result.alert_id }}</a>
+            } @else {
+            <span class="muted">Không có</span>
+            }
+          </td>
+          <td>
+            <button type="button" class="button button-secondary btn-sm" (click)="openDetail(entry)">
+              Chi tiết
+            </button>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination-bar">
+    <span>
+      Hiển thị dòng <strong>{{ tableRangeStart() }}–{{ tableRangeEnd() }}</strong> /
+      <strong>{{ filteredItems().length }}</strong> giao dịch
+    </span>
+    <div class="pagination-actions">
+      <label for="results-table-size" class="muted" style="font-size:.78rem;">Mỗi trang:</label>
+      <select id="results-table-size" class="field-control" style="width:auto; min-height:30px; padding:.2rem .5rem; font-size:.78rem;"
+        [ngModel]="tablePageSize()" (ngModelChange)="onTablePageSizeChange($event)">
+        <option [ngValue]="10">10</option>
+        <option [ngValue]="20">20</option>
+        <option [ngValue]="50">50</option>
+        <option [ngValue]="100">100</option>
+      </select>
+      <button type="button" class="button button-secondary btn-sm" (click)="goToTablePage(0)"
+        [disabled]="tablePage() <= 0">« Đầu</button>
+      <button type="button" class="button button-secondary btn-sm" (click)="goToTablePage(tablePage() - 1)"
+        [disabled]="tablePage() <= 0">‹ Trước</button>
+      <span class="mono-cell" style="padding: 0 .35rem;">Trang {{ tablePage() + 1 }} / {{ tableTotalPages() }}</span>
+      <button type="button" class="button button-secondary btn-sm" (click)="goToTablePage(tablePage() + 1)"
+        [disabled]="tablePage() + 1 >= tableTotalPages()">Sau ›</button>
+      <button type="button" class="button button-secondary btn-sm" (click)="goToTablePage(tableTotalPages() - 1)"
+        [disabled]="tablePage() + 1 >= tableTotalPages()">Cuối »</button>
+    </div>
+  </div>
 </section>
 
 <div class="notice-bar interpretation-note">
-  <strong>Lưu ý vận hành:</strong> Kết quả mô hình chỉ mang tính hỗ trợ quyết định. Biểu đồ <em>SHAP cục bộ</em> giải thích đóng góp riêng cho từng giao dịch, tách biệt với biểu đồ <em>Global Importance</em> phản ánh trọng số chung trên toàn mô hình.
+  <strong>Hướng dẫn:</strong> Bấm nút <strong>Chi tiết</strong> ở bất kỳ giao dịch nào trong danh sách trên để mở biểu đồ mức độ nguy cơ và nguyên nhân đánh giá của giao dịch đó.
 </div>
+
+@if (selectedEntry(); as entry) {
+<div class="drawer-backdrop" (click)="closeDetail()">
+  <aside class="drawer-panel result-drawer" (click)="$event.stopPropagation()" aria-label="Biểu đồ chi tiết kết quả phân tích">
+    <div class="drawer-head">
+      <div>
+        <span class="eyebrow">CHI TIẾT PHÂN TÍCH GIAO DỊCH</span>
+        <h2>Giao dịch #{{ entry.item.result.txn_id || (entry.originalIndex + 1) }}</h2>
+      </div>
+      <button type="button" class="button button-secondary btn-sm" (click)="closeDetail()">Đóng</button>
+    </div>
+
+    @for (current of [entry]; track current.originalIndex) {
+    <app-score-visualization [item]="current.item" [index]="current.originalIndex" />
+    }
+  </aside>
+</div>
+}
 } @else {
 <section class="panel empty-state">
-  <strong>Chưa có kết quả chấm điểm trong phiên này</strong>
-  <p>Chưa có giao dịch nào được gửi chấm điểm trong phiên làm việc hiện tại. Các giao dịch đã xử lý trước đó có thể tra cứu tại sổ Giao dịch.</p>
-  <a class="button button-primary" routerLink="/scoring">Gửi giao dịch để chấm điểm</a>
+  <strong>Chưa có kết quả phân tích nào trong phiên này</strong>
+  <p>Hãy gửi giao dịch tại mục Kiểm tra giao dịch, hoặc tra cứu lại các giao dịch đã lưu trước đó trong Sổ giao dịch.</p>
+  <a class="button button-primary" routerLink="/scoring">Đi tới Kiểm tra giao dịch</a>
 </section>
 }

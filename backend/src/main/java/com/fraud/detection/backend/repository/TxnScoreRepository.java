@@ -17,6 +17,11 @@ public interface TxnScoreRepository
             Long modelVersionId
     );
 
+    List<TxnScore> findByTxnIdInAndModelVersionId(
+            Collection<Long> txnIds,
+            Long modelVersionId
+    );
+
     List<TxnScore> findByModelVersionId(Long modelVersionId);
 
     List<TxnScore> findByRiskLevel(String riskLevel);

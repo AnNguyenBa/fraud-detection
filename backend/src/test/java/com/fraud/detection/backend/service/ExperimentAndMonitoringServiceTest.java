@@ -35,6 +35,7 @@ class ExperimentAndMonitoringServiceTest {
         exp.setActive(1);
 
         when(expRepo.findTopByActiveOrderByUpdatedAtDescIdDesc(1)).thenReturn(Optional.of(exp));
+        when(expRepo.findTopByOrderByUpdatedAtDescIdDesc()).thenReturn(Optional.of(exp));
         when(scoreRepo.aggregateLabeledConfusionByModelVersion()).thenReturn(List.of());
         when(scoreRepo.aggregateStatsByModelVersion()).thenReturn(List.of(
                 new Object[]{"v1", 10L, 1L, 1L, 12.5, 45.0, 22.0},
@@ -58,10 +59,13 @@ class ExperimentAndMonitoringServiceTest {
 
         when(expRepo.save(any(AbExperiment.class))).thenAnswer(inv -> inv.getArgument(0));
         Map<String, Object> updated = service.updateExperiment(
-                new AbExperimentUpdateRequest("v1", "v2", 25, 30, true, "Canary"),
+                new AbExperimentUpdateRequest("v1", "v2", 25, 30, false, "Canary"),
                 "admin"
         );
         assertEquals(2, ((List<?>) updated.get("variants")).size());
+        Map<?, ?> updatedConfig = (Map<?, ?>) updated.get("experiment");
+        assertEquals(false, updatedConfig.get("active"));
+        assertEquals(25, updatedConfig.get("trafficPercent"));
     }
 
     @Test

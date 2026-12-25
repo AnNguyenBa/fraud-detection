@@ -18,6 +18,7 @@ import com.fraud.detection.backend.repository.ScoreRuleHitRepository;
 import com.fraud.detection.backend.repository.TxnRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -53,7 +54,7 @@ class AlertAndReviewServiceTest {
                 null, null, hitRepository, alertRepository, alertReviewRepository, null
         );
 
-        alertService = new AlertService(alertRepository, alertReviewRepository, hitRepository, transactionService);
+        alertService = new AlertService(alertRepository, alertReviewRepository, hitRepository, txnRepository, transactionService);
         reviewService = new ReviewService(
                 alertRepository, alertReviewRepository, appUserRepository, txnRepository, transactionService
         );
@@ -138,6 +139,77 @@ class AlertAndReviewServiceTest {
         assertEquals(0, alert.getScore().getTxn().getClassLabel());
         assertEquals(Constant.ALERT_STATUS_CLOSED, alert.getStatus());
         verify(txnRepository).save(alert.getScore().getTxn());
+    }
+
+    @Test
+    void makerMovesAlertToPendingCheckerApprovalWithoutClosingOrSyncingLabel() {
+        Alert alert = sampleAlert(7L, Constant.ALERT_STATUS_NEW);
+        AppUser maker = new AppUser();
+        maker.setId(4L);
+        maker.setUsername("maker01");
+
+        when(alertRepository.findById(7L)).thenReturn(Optional.of(alert));
+        when(alertRepository.findWithDetailsById(7L)).thenReturn(Optional.of(alert));
+        when(appUserRepository.findByUsername("maker01")).thenReturn(Optional.of(maker));
+        when(alertRepository.save(any(Alert.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(alertReviewRepository.save(any(AlertReview.class))).thenAnswer(inv -> {
+            AlertReview review = inv.getArgument(0);
+            review.setId(101L);
+            return review;
+        });
+
+        // Maker submits proposal -> moves to DANG_XEM (awaiting Checker), does NOT close or sync classLabel
+        reviewService.createReview(
+                7L,
+                new AlertReviewCreateRequest("GIAN_LAN", "Maker proposes fraud", null),
+                "maker01",
+                false
+        );
+        assertEquals(Constant.ALERT_STATUS_REVIEWING, alert.getStatus());
+        assertNull(alert.getScore().getTxn().getClassLabel());
+        verify(txnRepository, never()).save(any(Txn.class));
+
+        // Maker cannot close alert directly via status update
+        assertThrows(
+                AccessDeniedException.class,
+                () -> alertService.updateAlertStatus(7L, new AlertStatusUpdateRequest("DA_DONG"), false)
+        );
+
+        // Checker closes alert via status update -> syncs classLabel from Maker's latest GIAN_LAN review
+        AlertReview makerReview = new AlertReview();
+        makerReview.setId(101L);
+        makerReview.setAlert(alert);
+        makerReview.setReviewer(maker);
+        makerReview.setVerdict(Constant.VERDICT_FRAUD);
+        makerReview.setNote("Maker proposes fraud");
+        makerReview.setReviewedAt(LocalDateTime.now());
+        when(alertReviewRepository.findByAlertIdOrderByReviewedAtDesc(7L)).thenReturn(List.of(makerReview));
+
+        AlertSummaryResponse closed = alertService.updateAlertStatus(7L, new AlertStatusUpdateRequest("DA_DONG"), true);
+        assertEquals(Constant.ALERT_STATUS_CLOSED, closed.status());
+        assertEquals(1, alert.getScore().getTxn().getClassLabel());
+        verify(txnRepository).save(alert.getScore().getTxn());
+    }
+
+    @Test
+    void makerCannotReopenOrModifyClosedAlert() {
+        Alert closedAlert = sampleAlert(8L, Constant.ALERT_STATUS_CLOSED);
+        when(alertRepository.findWithDetailsById(8L)).thenReturn(Optional.of(closedAlert));
+        when(alertRepository.findById(8L)).thenReturn(Optional.of(closedAlert));
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> alertService.updateAlertStatus(8L, new AlertStatusUpdateRequest("DANG_XEM"), false)
+        );
+        assertThrows(
+                AccessDeniedException.class,
+                () -> reviewService.createReview(
+                        8L,
+                        new AlertReviewCreateRequest("BINH_THUONG", "Override", null),
+                        "maker01",
+                        false
+                )
+        );
     }
 
     private Alert sampleAlert(Long id, String status) {

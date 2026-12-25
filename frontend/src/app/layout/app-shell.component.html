@@ -12,43 +12,76 @@
       </span>
       <span>
         <strong>SENTINEL</strong>
-        <small>BANKING RISK OPS</small>
+        <small>QUẢN TRỊ RỦI RO GIAO DỊCH</small>
       </span>
     </a>
 
     <nav class="navigation" aria-label="Điều hướng nghiệp vụ">
       <div class="nav-group">
-        <div class="nav-group-title">GIÁM SÁT</div>
-        <a routerLink="/overview" routerLinkActive="active" (click)="closeNav()">Tổng quan</a>
-        <a routerLink="/transactions" routerLinkActive="active" (click)="closeNav()">Giao dịch</a>
-        <a routerLink="/alerts" routerLinkActive="active" (click)="closeNav()">Cảnh báo gian lận</a>
+        <div class="nav-group-title">GIÁM SÁT HẰNG NGÀY</div>
+        <a routerLink="/overview" routerLinkActive="active" (click)="closeNav()">
+          <span class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="11" y="3" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="11" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="11" y="11" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/></svg>
+            <span>Tổng quan</span>
+          </span>
+        </a>
+        <a routerLink="/transactions" routerLinkActive="active" (click)="closeNav()">
+          <span class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span>Sổ giao dịch</span>
+          </span>
+        </a>
+        <a routerLink="/alerts" routerLinkActive="active" (click)="closeNav()">
+          <span class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.5 17 16H3L10 3.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 8.5v3.5M10 14h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span>Hồ sơ cảnh báo</span>
+          </span>
+        </a>
       </div>
 
       <div class="nav-group">
-        <div class="nav-group-title">PHÂN TÍCH</div>
-        <a routerLink="/scoring" routerLinkActive="active" (click)="closeNav()">Phát hiện gian lận</a>
-        <a routerLink="/results" routerLinkActive="active" (click)="closeNav()">Kết quả chấm điểm</a>
+        <div class="nav-group-title">KIỂM TRA &amp; PHÂN TÍCH</div>
+        <a routerLink="/scoring" routerLinkActive="active" (click)="closeNav()">
+          <span class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6"/><path d="m13.5 13.5 3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span>Kiểm tra giao dịch</span>
+          </span>
+        </a>
+        <a routerLink="/results" routerLinkActive="active" (click)="closeNav()">
+          <span class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 15V9M10 15V5M16 15v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span>Kết quả phân tích</span>
+          </span>
+        </a>
       </div>
 
       <div class="nav-group" *ngIf="session$ | async as session">
-        <div class="nav-group-title">QUẢN TRỊ MÔ HÌNH</div>
+        <div class="nav-group-title">VẬN HÀNH &amp; ĐÁNH GIÁ</div>
         <a routerLink="/models" routerLinkActive="active" (click)="closeNav()">
-          <span>Quản lý mô hình</span>
-          @if (!hasRole(session.roles, 'QUAN_LY')) {
+          <span class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 6.5 10 3l6 3.5v7L10 17l-6-3.5v-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <span>Phiên bản đánh giá</span>
+          </span>
+          @if (!hasRole(session.roles, 'CHECKER')) {
             <span class="nav-scope">Xem</span>
           }
         </a>
-        <a routerLink="/monitoring" routerLinkActive="active" (click)="closeNav()">Giám sát &amp; Data Drift</a>
+        <a routerLink="/monitoring" routerLinkActive="active" (click)="closeNav()">
+          <span class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10h3l2-4.5 3.5 9L14 10h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Sức khỏe hệ thống</span>
+          </span>
+        </a>
       </div>
     </nav>
 
     <div class="sidebar-footer" *ngIf="session$ | async as session">
       <div class="session-box">
-        <div class="session-row"><span>Quyền truy cập</span><strong>{{ roleCode(session.roles) }}</strong></div>
-        <div class="session-row"><span>Trạng thái phiên</span><strong>Đang hoạt động</strong></div>
+        <div class="session-row"><span>Vai trò</span><strong>{{ roleCode(session.roles) }}</strong></div>
+        <div class="session-row"><span>Trạng thái</span><strong>Đang hoạt động</strong></div>
       </div>
       <button class="logout-button" type="button" (click)="logout()" [disabled]="loggingOut()">
-        {{ loggingOut() ? 'Đang đăng xuất…' : 'Đăng xuất hệ thống' }}
+        {{ loggingOut() ? 'Đang đăng xuất…' : 'Đăng xuất' }}
       </button>
     </div>
   </aside>
@@ -68,19 +101,11 @@
       </div>
 
       <div class="topbar-right" *ngIf="session$ | async as session">
-        <div class="session-indicator">
-          <span class="status-square" aria-hidden="true"></span>
-          <span>Phiên đăng nhập: Hoạt động</span>
-        </div>
-
         <div class="user-summary">
           <div class="user-text">
             <strong>{{ session.username }}</strong>
             <small>{{ roleLabel(session.roles[0] || '') }}</small>
           </div>
-          <span class="role-tag" [class.role-admin]="hasRole(session.roles, 'QUAN_LY')">
-            {{ roleCode(session.roles) }}
-          </span>
         </div>
 
         <button class="header-logout" type="button" (click)="logout()" [disabled]="loggingOut()">
@@ -97,7 +122,7 @@
     </main>
 
     <footer class="footer">
-      <span>Sentinel Enterprise Fraud Monitoring · Hệ thống giám sát giao dịch nội bộ</span>
+      <span>Sentinel Enterprise Risk Management · Cổng nghiệp vụ nội bộ</span>
       <span>Hệ thống Giám sát &amp; Phòng chống Gian lận Giao dịch Thẻ</span>
     </footer>
   </section>

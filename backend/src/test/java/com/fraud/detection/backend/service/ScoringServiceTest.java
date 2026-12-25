@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -66,6 +67,17 @@ class ScoringServiceTest {
             }
             return txn;
         });
+        when(txnRepository.saveAll(anyIterable())).thenAnswer(inv -> {
+            List<Txn> list = new java.util.ArrayList<>();
+            for (Object item : (Iterable<?>) inv.getArgument(0)) {
+                Txn txn = (Txn) item;
+                if (txn.getId() == null) {
+                    txn.setId(txnSeq.incrementAndGet());
+                }
+                list.add(txn);
+            }
+            return list;
+        });
         when(modelVersionRepository.findByVersion(any())).thenAnswer(inv -> {
             ModelVersion mv = new ModelVersion();
             mv.setId(1L);
@@ -80,6 +92,18 @@ class ScoringServiceTest {
             }
             return score;
         });
+        AtomicLong scoreSeq = new AtomicLong(200);
+        when(txnScoreRepository.saveAll(anyIterable())).thenAnswer(inv -> {
+            List<TxnScore> list = new java.util.ArrayList<>();
+            for (Object item : (Iterable<?>) inv.getArgument(0)) {
+                TxnScore score = (TxnScore) item;
+                if (score.getId() == null) {
+                    score.setId(scoreSeq.incrementAndGet());
+                }
+                list.add(score);
+            }
+            return list;
+        });
         when(alertRepository.findByScoreId(any())).thenReturn(Optional.empty());
         when(alertRepository.save(any(Alert.class))).thenAnswer(inv -> {
             Alert alert = inv.getArgument(0);
@@ -87,6 +111,18 @@ class ScoringServiceTest {
                 alert.setId(300L);
             }
             return alert;
+        });
+        AtomicLong alertSeq = new AtomicLong(300);
+        when(alertRepository.saveAll(anyIterable())).thenAnswer(inv -> {
+            List<Alert> list = new java.util.ArrayList<>();
+            for (Object item : (Iterable<?>) inv.getArgument(0)) {
+                Alert alert = (Alert) item;
+                if (alert.getId() == null) {
+                    alert.setId(alertSeq.incrementAndGet());
+                }
+                list.add(alert);
+            }
+            return list;
         });
 
         scoringService = new ScoringService(
@@ -142,9 +178,9 @@ class ScoringServiceTest {
         assertNotNull(result.alertId());
 
         verify(mlScoringClient).score(request);
-        verify(txnScoreRepository).save(any(TxnScore.class));
-        verify(alertRepository).save(any(Alert.class));
-        verify(txnRepository, times(2)).save(any(Txn.class));
+        verify(txnScoreRepository).saveAll(anyIterable());
+        verify(alertRepository).saveAll(anyIterable());
+        verify(txnRepository, times(2)).saveAll(anyIterable());
     }
 
     @Test
@@ -177,6 +213,7 @@ class ScoringServiceTest {
 
         assertNull(actual.results().get(0).alertId());
         verify(alertRepository, never()).save(any(Alert.class));
+        verify(alertRepository, never()).saveAll(anyIterable());
     }
 
     @Test
@@ -229,7 +266,7 @@ class ScoringServiceTest {
         );
 
         assertEquals(HttpStatus.BAD_GATEWAY, exception.getStatus());
-        verify(txnRepository, times(2)).save(any(Txn.class));
+        verify(txnRepository, times(2)).saveAll(anyIterable());
     }
 
     private Map<String, Object> transaction() {

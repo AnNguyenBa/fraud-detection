@@ -78,7 +78,10 @@ public class GlobalExceptionHandler {
             AccessDeniedException exception,
             HttpServletRequest request
     ) {
-        return error(HttpStatus.FORBIDDEN, "Bạn không có quyền thực hiện thao tác này", request);
+        String message = (exception.getMessage() != null && !exception.getMessage().isBlank())
+                ? exception.getMessage()
+                : "Bạn không có quyền thực hiện thao tác này";
+        return error(HttpStatus.FORBIDDEN, message, request);
     }
 
     @ExceptionHandler(ResponseStatusException.class)

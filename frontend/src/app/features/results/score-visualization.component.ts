@@ -1,4 +1,13 @@
-import { AfterViewInit, Component, ElementRef, Input, OnDestroy, ViewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  Input,
+  OnChanges,
+  OnDestroy,
+  SimpleChanges,
+  ViewChild
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   ArcElement,
@@ -36,7 +45,7 @@ Chart.register(
   templateUrl: './score-visualization.component.html',
   styleUrl: './score-visualization.component.scss'
 })
-export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
+export class ScoreVisualizationComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input({ required: true }) item!: ScoredTransaction;
   @Input({ required: true }) index = 0;
   @ViewChild('probabilityChart') probabilityCanvas?: ElementRef<HTMLCanvasElement>;
@@ -48,19 +57,40 @@ export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
   readonly riskBadgeClass = riskBadgeClass;
   readonly predictionLabel = predictionLabel;
 
-  private readonly charts: Chart[] = [];
+  private charts: Chart[] = [];
+  private viewReady = false;
 
   ngAfterViewInit(): void {
+    this.viewReady = true;
+    this.renderAllCharts();
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (this.viewReady && changes['item']) {
+      setTimeout(() => this.renderAllCharts(), 0);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.destroyCharts();
+  }
+
+  private destroyCharts(): void {
+    for (const chart of this.charts) {
+      chart.destroy();
+    }
+    this.charts = [];
+  }
+
+  private renderAllCharts(): void {
+    this.destroyCharts();
+    if (!this.item) {
+      return;
+    }
     this.createGauge(this.probabilityCanvas, this.item.result.fraud_probability, '#b91c1c');
     this.createGauge(this.anomalyCanvas, this.item.result.anomaly_score, '#b45309');
     this.createLocalShapChart();
     this.createFeatureChart();
-  }
-
-  ngOnDestroy(): void {
-    for (const chart of this.charts) {
-      chart.destroy();
-    }
   }
 
   formatNumber(value: number | null | undefined, digits = 2): string {

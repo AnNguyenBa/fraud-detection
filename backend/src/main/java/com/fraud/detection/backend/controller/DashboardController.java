@@ -14,7 +14,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/dashboard")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('QUAN_LY', 'NHAN_VIEN')")
+@PreAuthorize("hasAnyRole('CHECKER', 'MAKER')")
 public class DashboardController {
 
     private final DashboardService dashboardService;

@@ -16,8 +16,8 @@ describe('parseSessionResponse', () => {
 
   it('parses the backend session response', () => {
     expect(
-      parseSessionResponse('{"username":"analyst","roles":["ROLE_NHAN_VIEN"]}')
-    ).toEqual({ username: 'analyst', roles: ['ROLE_NHAN_VIEN'] });
+      parseSessionResponse('{"username":"analyst","roles":["ROLE_MAKER"]}')
+    ).toEqual({ username: 'analyst', roles: ['ROLE_MAKER'] });
   });
 
   it('rejects malformed JSON rather than masking an invalid API response', () => {

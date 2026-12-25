@@ -17,6 +17,8 @@ public interface AlertRepository extends JpaRepository<Alert, Long>, JpaSpecific
 
     Optional<Alert> findByScoreId(Long scoreId);
 
+    List<Alert> findByScoreIdIn(Collection<Long> scoreIds);
+
     List<Alert> findByScoreTxnIdIn(Collection<Long> txnIds);
 
     List<Alert> findByStatusOrderByCreatedAtDesc(String status);

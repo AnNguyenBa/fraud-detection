@@ -43,7 +43,7 @@ public class ExperimentService {
     @Transactional(readOnly = true)
     public Map<String, Object> getExperimentOverview() {
         AbExperiment active = abExperimentRepository
-                .findTopByActiveOrderByUpdatedAtDescIdDesc(1)
+                .findTopByOrderByUpdatedAtDescIdDesc()
                 .orElse(null);
 
         int minSamples = active != null && active.getMinSamplesRequired() != null
@@ -135,7 +135,7 @@ public class ExperimentService {
     @Transactional
     public Map<String, Object> updateExperiment(AbExperimentUpdateRequest request, String username) {
         AbExperiment entity = abExperimentRepository
-                .findTopByActiveOrderByUpdatedAtDescIdDesc(1)
+                .findTopByOrderByUpdatedAtDescIdDesc()
                 .orElseGet(AbExperiment::new);
 
         entity.setName(request.name() != null && !request.name().isBlank()

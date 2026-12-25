@@ -97,6 +97,21 @@ export class MonitoringPageComponent implements OnInit, OnDestroy {
     }
   }
 
+  driftStatusLabel(status: string): string {
+    switch (status) {
+      case 'NO_DRIFT':
+        return 'Ổn định';
+      case 'MODERATE_DRIFT':
+        return 'Biến động nhẹ';
+      case 'SIGNIFICANT_DRIFT':
+        return 'Biến động mạnh';
+      case 'INSUFFICIENT_DATA':
+        return 'Đang thu thập mẫu';
+      default:
+        return status || '—';
+    }
+  }
+
   private destroyCharts(): void {
     for (const chart of this.charts) {
       chart.destroy();
@@ -142,7 +157,7 @@ export class MonitoringPageComponent implements OnInit, OnDestroy {
         new Chart(this.riskDistCanvas.nativeElement, {
           type: 'doughnut',
           data: {
-            labels: ['THẤP', 'TRUNG BÌNH', 'CAO'],
+            labels: ['An toàn', 'Cần lưu ý', 'Rủi ro cao'],
             datasets: [
               {
                 data: [r['THAP'] || 0, r['TRUNG_BINH'] || 0, r['CAO'] || 0],

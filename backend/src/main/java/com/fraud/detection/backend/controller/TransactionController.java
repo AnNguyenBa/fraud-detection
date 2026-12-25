@@ -25,7 +25,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/transactions")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('QUAN_LY', 'NHAN_VIEN')")
+@PreAuthorize("hasAnyRole('CHECKER', 'MAKER')")
 public class TransactionController {
 
     private final TransactionService transactionService;

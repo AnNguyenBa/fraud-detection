@@ -29,7 +29,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/alerts")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('QUAN_LY', 'NHAN_VIEN')")
+@PreAuthorize("hasAnyRole('CHECKER', 'MAKER')")
 public class AlertController {
 
     private final AlertService alertService;
@@ -54,17 +54,19 @@ public class AlertController {
     @PatchMapping("/{id}/status")
     public ResponseEntity<AlertSummaryResponse> patchAlertStatus(
             @PathVariable Long id,
-            @Valid @RequestBody AlertStatusUpdateRequest request
+            @Valid @RequestBody AlertStatusUpdateRequest request,
+            Authentication authentication
     ) {
-        return ResponseEntity.ok(alertService.updateAlertStatus(id, request));
+        return ResponseEntity.ok(alertService.updateAlertStatus(id, request, isChecker(authentication)));
     }
 
     @PutMapping("/{id}/status")
     public ResponseEntity<AlertSummaryResponse> putAlertStatus(
             @PathVariable Long id,
-            @Valid @RequestBody AlertStatusUpdateRequest request
+            @Valid @RequestBody AlertStatusUpdateRequest request,
+            Authentication authentication
     ) {
-        return ResponseEntity.ok(alertService.updateAlertStatus(id, request));
+        return ResponseEntity.ok(alertService.updateAlertStatus(id, request, isChecker(authentication)));
     }
 
     @GetMapping("/{id}/reviews")
@@ -79,6 +81,11 @@ public class AlertController {
             Authentication authentication
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(reviewService.createReview(id, request, authentication.getName()));
+                .body(reviewService.createReview(id, request, authentication.getName(), isChecker(authentication)));
+    }
+
+    private boolean isChecker(Authentication authentication) {
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_CHECKER".equals(authority.getAuthority()));
     }
 }

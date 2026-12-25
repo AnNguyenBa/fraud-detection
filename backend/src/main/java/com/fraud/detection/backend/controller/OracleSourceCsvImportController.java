@@ -20,7 +20,7 @@ public class OracleSourceCsvImportController {
     }
 
     @PostMapping("/import-csv")
-    @PreAuthorize("hasRole('QUAN_LY')")
+    @PreAuthorize("hasRole('CHECKER')")
     public OracleSourceCsvImportResult importCsv() {
         return importService.importCsv();
     }

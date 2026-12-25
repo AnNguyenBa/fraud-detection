@@ -8,4 +8,6 @@ import java.util.Optional;
 public interface AbExperimentRepository extends JpaRepository<AbExperiment, Long> {
 
     Optional<AbExperiment> findTopByActiveOrderByUpdatedAtDescIdDesc(Integer active);
+
+    Optional<AbExperiment> findTopByOrderByUpdatedAtDescIdDesc();
 }

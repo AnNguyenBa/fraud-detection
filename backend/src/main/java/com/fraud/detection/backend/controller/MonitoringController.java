@@ -13,7 +13,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/monitoring")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('QUAN_LY', 'NHAN_VIEN')")
+@PreAuthorize("hasAnyRole('CHECKER', 'MAKER')")
 public class MonitoringController {
 
     private final MonitoringService monitoringService;

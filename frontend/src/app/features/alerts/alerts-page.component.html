@@ -1,17 +1,17 @@
 <section class="page-heading">
   <div>
-    <span class="eyebrow">ĐIỀU TRA &amp; XỬ LÝ RỦI RO</span>
-    <h1>Cảnh báo gian lận</h1>
-    <p>Theo dõi các cảnh báo rủi ro phát sinh từ mô hình, điều phối trạng thái xử lý và lưu vết lịch sử rà soát.</p>
+    <span class="eyebrow">GIÁM SÁT HẰNG NGÀY</span>
+    <h1>Hồ sơ cảnh báo</h1>
+    <p>Theo dõi các giao dịch bị cảnh báo rủi ro, thực hiện điều tra và phê duyệt xử lý theo quy trình hai bước.</p>
   </div>
   <div class="heading-actions">
     <button type="button" class="button button-secondary" (click)="exportCsv()" [disabled]="exporting() || loading()">
-      {{ exporting() ? 'Đang xuất CSV…' : 'Xuất CSV' }}
+      {{ exporting() ? 'Đang xuất tệp…' : 'Xuất tệp Excel (CSV)' }}
     </button>
     <button type="button" class="button button-secondary" (click)="loadAlerts()" [disabled]="loading()">
       Làm mới
     </button>
-    <a class="button button-secondary" routerLink="/transactions">Tra cứu giao dịch</a>
+    <a class="button button-secondary" routerLink="/transactions">Mở sổ giao dịch</a>
   </div>
 </section>
 
@@ -35,12 +35,12 @@
     <select id="alert-risk" class="field-control" [(ngModel)]="riskFilter" (change)="applyFilters()">
       <option value="">Tất cả mức rủi ro</option>
       <option value="CAO">Rủi ro cao</option>
-      <option value="TRUNG_BINH">Nghi ngờ</option>
+      <option value="TRUNG_BINH">Cần lưu ý</option>
       <option value="THAP">An toàn</option>
     </select>
   </div>
   <div class="filter-actions">
-    <button type="button" class="button button-primary" (click)="applyFilters()" [disabled]="loading()">Áp dụng</button>
+    <button type="button" class="button button-primary" (click)="applyFilters()" [disabled]="loading()">Lọc dữ liệu</button>
     <button type="button" class="button button-secondary" (click)="resetFilters()" [disabled]="loading()">Đặt lại</button>
   </div>
 </section>
@@ -54,8 +54,8 @@
   <div class="empty-state"><strong>Đang tải danh sách cảnh báo…</strong></div>
   } @else if (pageData().items.length === 0) {
   <div class="empty-state">
-    <strong>Không có cảnh báo phù hợp</strong>
-    <p>Cảnh báo được tự động khởi tạo khi giao dịch được mô hình dự đoán gian lận hoặc ở mức rủi ro CAO.</p>
+    <strong>Không có hồ sơ cảnh báo phù hợp</strong>
+    <p>Hồ sơ cảnh báo được tự động tạo khi hệ thống phát hiện giao dịch có nguy cơ gian lận cao.</p>
   </div>
   } @else {
   <div class="table-wrap">
@@ -65,10 +65,10 @@
           <th>Mã cảnh báo</th>
           <th>Mã giao dịch</th>
           <th class="num">Số tiền</th>
-          <th class="num">Xác suất gian lận</th>
-          <th class="num">Điểm bất thường</th>
+          <th class="num">Nguy cơ gian lận</th>
+          <th class="num">Độ bất thường</th>
           <th>Mức rủi ro</th>
-          <th>Thời gian tạo</th>
+          <th>Thời gian phát sinh</th>
           <th>Trạng thái xử lý</th>
           <th>Kết luận rà soát</th>
           <th>Thao tác</th>
@@ -141,15 +141,15 @@
           <th>Số tiền</th><td class="num"><strong>{{ formatNumber(detail.alert.txnAmount) }}</strong></td>
         </tr>
         <tr>
-          <th>Xác suất gian lận</th><td class="num"><strong>{{ formatNumber(detail.alert.fraudProbability) }}%</strong></td>
-          <th>Điểm bất thường</th><td class="num">{{ formatNumber(detail.alert.anomalyScore) }}/100</td>
+          <th>Nguy cơ gian lận</th><td class="num"><strong>{{ formatNumber(detail.alert.fraudProbability) }}%</strong></td>
+          <th>Độ bất thường</th><td class="num">{{ formatNumber(detail.alert.anomalyScore) }}/100</td>
         </tr>
         <tr>
           <th>Mức rủi ro</th><td><span class="badge" [class]="riskBadgeClass(detail.alert.riskLevel)">{{ riskLabel(detail.alert.riskLevel) }}</span></td>
           <th>Trạng thái</th><td><span class="badge" [class]="alertStatusBadgeClass(detail.alert.status)">{{ alertStatusLabel(detail.alert.status) }}</span></td>
         </tr>
         <tr>
-          <th>Thời gian khởi tạo</th><td class="mono-cell">{{ formatDateTime(detail.alert.createdAt) }}</td>
+          <th>Thời gian phát sinh</th><td class="mono-cell">{{ formatDateTime(detail.alert.createdAt) }}</td>
           <th>Kết luận đối chiếu</th>
           <td>
             @if (detail.transaction.classLabel === 1) {
@@ -166,23 +166,37 @@
 
     <section class="panel">
       <div class="panel-header">
-        <h3>Chuyển trạng thái xử lý</h3>
+        <h3>Chuyển trạng thái hồ sơ</h3>
       </div>
-      <div class="panel-body status-buttons">
-        <button type="button" class="button button-secondary btn-sm" (click)="changeStatus(detail.alert.id, 'MOI')"
-          [disabled]="saving() || detail.alert.status === 'MOI'">CHƯA XỬ LÝ</button>
-        <button type="button" class="button button-secondary btn-sm" (click)="changeStatus(detail.alert.id, 'DANG_XEM')"
-          [disabled]="saving() || detail.alert.status === 'DANG_XEM'">ĐANG XỬ LÝ</button>
-        <button type="button" class="button button-primary btn-sm" (click)="changeStatus(detail.alert.id, 'DA_DONG')"
-          [disabled]="saving() || detail.alert.status === 'DA_DONG'">ĐÃ XỬ LÝ</button>
+      <div class="panel-body">
+        <div class="status-buttons">
+          <button type="button" class="button button-secondary btn-sm" (click)="changeStatus(detail.alert.id, 'MOI')"
+            [disabled]="saving() || detail.alert.status === 'MOI' || (!isChecker() && detail.alert.status === 'DA_DONG')">Chưa xử lý</button>
+          <button type="button" class="button button-secondary btn-sm" (click)="changeStatus(detail.alert.id, 'DANG_XEM')"
+            [disabled]="saving() || detail.alert.status === 'DANG_XEM' || (!isChecker() && detail.alert.status === 'DA_DONG')">Đang xử lý</button>
+          @if (isChecker()) {
+          <button type="button" class="button button-primary btn-sm" (click)="changeStatus(detail.alert.id, 'DA_DONG')"
+            [disabled]="saving() || detail.alert.status === 'DA_DONG'">Phê duyệt &amp; Đóng</button>
+          }
+        </div>
+        @if (!isChecker()) {
+        <p class="muted" style="margin:.6rem 0 0; font-size:.78rem;">
+          Chuyên viên phân tích (Maker) tiếp nhận và chuyển hồ sơ sang <strong>Đang xử lý</strong>. Việc phê duyệt đóng hồ sơ do Người phê duyệt (Checker) thực hiện.
+        </p>
+        }
       </div>
     </section>
 
     <section class="panel">
       <div class="panel-header">
-        <h3>Ghi nhận kết luận điều tra</h3>
+        <h3>{{ isChecker() ? 'Phê duyệt &amp; Chốt kết luận cuối cùng' : 'Đề xuất kết luận điều tra' }}</h3>
       </div>
       <div class="panel-body review-form">
+        @if (!isChecker() && detail.alert.status === 'DA_DONG') {
+        <div class="notice-bar" style="margin-bottom:0;">
+          Hồ sơ này đã được Người phê duyệt (Checker) đóng lại và không thể chỉnh sửa thêm.
+        </div>
+        } @else {
         <div>
           <label class="field-label" for="review-verdict">Kết luận nghiệp vụ</label>
           <select id="review-verdict" class="field-control" [(ngModel)]="reviewVerdict">
@@ -193,25 +207,30 @@
         </div>
 
         <div>
-          <label class="field-label" for="review-note">Biên bản / Ghi chú đối chiếu</label>
+          <label class="field-label" for="review-note">Biên bản / Ghi chú xác minh</label>
           <textarea id="review-note" class="field-control" rows="3" [(ngModel)]="reviewNote"
-            placeholder="Nhập lý do đánh giá, xác minh khách hàng hoặc bằng chứng đối chiếu..."></textarea>
+            placeholder="Nhập kết quả liên hệ chủ thẻ, lý do đánh giá hoặc bằng chứng đối chiếu..."></textarea>
         </div>
 
-        <p class="muted" style="margin:0; font-size:.76rem;">
-          Kết luận xác nhận gian lận hoặc bình thường sẽ tự động cập nhật vào dữ liệu đối chiếu để phục vụ đánh giá hiệu năng mô hình.
+        <p class="muted" style="margin:0; font-size:.78rem;">
+          @if (isChecker()) {
+          Khi phê duyệt <strong>Xác nhận gian lận</strong> hoặc <strong>Giao dịch bình thường</strong>, hồ sơ sẽ được đóng và ghi nhận làm dữ liệu chuẩn để đánh giá độ chính xác của hệ thống.
+          } @else {
+          Khi gửi đề xuất, hồ sơ sẽ giữ ở trạng thái <strong>Đang xử lý</strong> để chờ Người phê duyệt (Checker) kiểm tra và đóng hồ sơ.
+          }
         </p>
 
         <button type="button" class="button button-primary" (click)="submitReview(detail.alert.id)"
           [disabled]="saving()">
-          {{ saving() ? 'Đang lưu kết luận…' : 'Lưu kết luận rà soát' }}
+          {{ saving() ? 'Đang lưu…' : (isChecker() ? 'Phê duyệt &amp; Lưu kết luận' : 'Gửi đề xuất phê duyệt') }}
         </button>
+        }
       </div>
     </section>
 
     <section class="panel">
       <div class="panel-header">
-        <h3>Lịch sử rà soát ({{ detail.reviews.length }})</h3>
+        <h3>Lịch sử xử lý hồ sơ ({{ detail.reviews.length }})</h3>
       </div>
       @if (detail.reviews.length === 0) {
       <div class="panel-body"><p class="muted" style="margin:0;">Chưa có biên bản rà soát nào được ghi nhận.</p></div>
@@ -221,7 +240,7 @@
           <thead>
             <tr>
               <th>Thời điểm</th>
-              <th>Cán bộ</th>
+              <th>Người thực hiện</th>
               <th>Kết luận</th>
               <th>Ghi chú</th>
             </tr>

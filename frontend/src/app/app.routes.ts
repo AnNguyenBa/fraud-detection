@@ -22,7 +22,7 @@ export const routes: Routes = [
             (module) => module.DashboardPageComponent
           ),
         canActivate: [roleGuard],
-        data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
+        data: { roles: ['CHECKER', 'MAKER'] }
       },
       {
         path: 'scoring',
@@ -31,7 +31,7 @@ export const routes: Routes = [
             (module) => module.ScoringPageComponent
           ),
         canActivate: [roleGuard],
-        data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
+        data: { roles: ['CHECKER', 'MAKER'] }
       },
       {
         path: 'results',
@@ -40,7 +40,7 @@ export const routes: Routes = [
             (module) => module.ResultsPageComponent
           ),
         canActivate: [roleGuard],
-        data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
+        data: { roles: ['CHECKER', 'MAKER'] }
       },
       {
         path: 'transactions',
@@ -49,7 +49,7 @@ export const routes: Routes = [
             (module) => module.TransactionsPageComponent
           ),
         canActivate: [roleGuard],
-        data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
+        data: { roles: ['CHECKER', 'MAKER'] }
       },
       {
         path: 'alerts',
@@ -58,7 +58,7 @@ export const routes: Routes = [
             (module) => module.AlertsPageComponent
           ),
         canActivate: [roleGuard],
-        data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
+        data: { roles: ['CHECKER', 'MAKER'] }
       },
       {
         path: 'models',
@@ -67,7 +67,7 @@ export const routes: Routes = [
             (module) => module.ModelsPageComponent
           ),
         canActivate: [roleGuard],
-        data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
+        data: { roles: ['CHECKER', 'MAKER'] }
       },
       {
         path: 'monitoring',
@@ -76,7 +76,7 @@ export const routes: Routes = [
             (module) => module.MonitoringPageComponent
           ),
         canActivate: [roleGuard],
-        data: { roles: ['QUAN_LY', 'NHAN_VIEN'] }
+        data: { roles: ['CHECKER', 'MAKER'] }
       }
     ]
   },

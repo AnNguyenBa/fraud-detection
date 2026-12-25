@@ -1,60 +1,60 @@
 <section class="page-heading">
   <div>
-    <span class="eyebrow">GIÁM SÁT GIAO DỊCH</span>
-    <h1>Quản lý giao dịch</h1>
-    <p>Tra cứu sổ giao dịch, lọc theo thời gian/rủi ro/trạng thái và kiểm tra chi tiết chấm điểm ML.</p>
+    <span class="eyebrow">GIÁM SÁT HẰNG NGÀY</span>
+    <h1>Sổ giao dịch</h1>
+    <p>Tra cứu giao dịch theo thời gian, số tiền hoặc mức độ rủi ro và xem chi tiết nguyên nhân đánh giá.</p>
   </div>
   <div class="heading-actions">
     <button type="button" class="button button-secondary" (click)="exportCsv()" [disabled]="exporting() || loading()">
-      {{ exporting() ? 'Đang xuất CSV…' : 'Xuất CSV' }}
+      {{ exporting() ? 'Đang xuất tệp…' : 'Xuất tệp Excel (CSV)' }}
     </button>
     <button type="button" class="button button-secondary" (click)="loadTransactions()" [disabled]="loading()">
       Làm mới
     </button>
-    <a class="button button-primary" routerLink="/scoring">Gửi giao dịch chấm điểm</a>
+    <a class="button button-primary" routerLink="/scoring">Kiểm tra giao dịch mới</a>
   </div>
 </section>
 
 <section class="panel filters-bar" aria-label="Bộ lọc giao dịch">
   <div class="filter-group">
-    <label for="txn-search">Tìm theo ID / Mã nguồn</label>
+    <label for="txn-search">Tìm theo Mã giao dịch</label>
     <input id="txn-search" class="field-control" type="text" [(ngModel)]="search"
-      (keyup.enter)="applyFilters()" placeholder="Nhập ID giao dịch hoặc mã..." />
+      (keyup.enter)="applyFilters()" placeholder="Nhập mã giao dịch..." />
   </div>
   <div class="filter-group">
     <label for="txn-risk">Mức độ rủi ro</label>
     <select id="txn-risk" class="field-control" [(ngModel)]="riskFilter" (change)="applyFilters()">
       <option value="">Tất cả mức rủi ro</option>
       <option value="CAO">Rủi ro cao</option>
-      <option value="TRUNG_BINH">Nghi ngờ</option>
+      <option value="TRUNG_BINH">Cần lưu ý</option>
       <option value="THAP">An toàn</option>
     </select>
   </div>
   <div class="filter-group">
-    <label for="txn-status">Trạng thái xử lý</label>
+    <label for="txn-status">Trạng thái kiểm tra</label>
     <select id="txn-status" class="field-control" [(ngModel)]="statusFilter" (change)="applyFilters()">
       <option value="">Tất cả trạng thái</option>
-      <option value="DA_CHAM">Đã chấm điểm</option>
-      <option value="CHO_CHAM">Chờ chấm điểm</option>
-      <option value="LOI_CHAM">Lỗi chấm điểm</option>
+      <option value="DA_CHAM">Đã kiểm tra</option>
+      <option value="CHO_CHAM">Chờ kiểm tra</option>
+      <option value="LOI_CHAM">Lỗi xử lý</option>
     </select>
   </div>
   <div class="filter-group">
-    <label for="txn-source">Nguồn dữ liệu</label>
+    <label for="txn-source">Nguồn giao dịch</label>
     <select id="txn-source" class="field-control" [(ngModel)]="sourceFilter" (change)="applyFilters()">
       <option value="">Tất cả nguồn</option>
-      <option value="REALTIME">REALTIME</option>
-      <option value="ORACLE">ORACLE</option>
-      <option value="CSV">CSV</option>
+      <option value="REALTIME">Trực tuyến</option>
+      <option value="ORACLE">Hệ thống lõi</option>
+      <option value="CSV">Tải từ tệp</option>
     </select>
   </div>
   <div class="filter-group">
     <label for="txn-sort">Sắp xếp theo</label>
     <select id="txn-sort" class="field-control" [(ngModel)]="sortBy" (change)="applyFilters()">
-      <option value="id">Mã giao dịch (ID)</option>
+      <option value="id">Mã giao dịch</option>
       <option value="createdAt">Thời điểm ghi nhận</option>
-      <option value="timeSec">Thời gian giao dịch (Time)</option>
-      <option value="amount">Số tiền (Amount)</option>
+      <option value="timeSec">Mốc thời gian giao dịch</option>
+      <option value="amount">Số tiền</option>
     </select>
   </div>
   <div class="filter-group filter-dir">
@@ -65,7 +65,7 @@
     </select>
   </div>
   <div class="filter-actions">
-    <button type="button" class="button button-primary" (click)="applyFilters()" [disabled]="loading()">Áp dụng</button>
+    <button type="button" class="button button-primary" (click)="applyFilters()" [disabled]="loading()">Lọc dữ liệu</button>
     <button type="button" class="button button-secondary" (click)="resetFilters()" [disabled]="loading()">Đặt lại</button>
   </div>
 </section>
@@ -80,21 +80,20 @@
   } @else if (pageData().items.length === 0) {
   <div class="empty-state">
     <strong>Không tìm thấy giao dịch phù hợp</strong>
-    <p>Điều chỉnh điều kiện lọc hoặc gửi giao dịch mới để chấm điểm.</p>
+    <p>Thử nới lỏng điều kiện lọc hoặc thực hiện kiểm tra giao dịch mới.</p>
   </div>
   } @else {
   <div class="table-wrap">
     <table class="data-table">
       <thead>
         <tr>
-          <th>Transaction ID</th>
+          <th>Mã giao dịch</th>
           <th>Nguồn</th>
-          <th class="num">Amount</th>
-          <th class="num">Time (s)</th>
-          <th>Thời điểm tạo</th>
-          <th class="num">Fraud Prob.</th>
-          <th>Risk Level</th>
-          <th>Model Version</th>
+          <th class="num">Số tiền</th>
+          <th>Thời điểm ghi nhận</th>
+          <th class="num">Nguy cơ gian lận</th>
+          <th>Mức độ rủi ro</th>
+          <th>Phiên bản</th>
           <th>Trạng thái</th>
           <th>Cảnh báo</th>
           <th>Thao tác</th>
@@ -109,9 +108,8 @@
             <div class="sub-code">{{ item.sourceTransactionId }}</div>
             }
           </td>
-          <td>{{ item.source }}</td>
+          <td>{{ sourceLabel(item.source) }}</td>
           <td class="num"><strong>{{ formatNumber(item.amount) }}</strong></td>
-          <td class="num">{{ formatInteger(item.timeSec) }}</td>
           <td class="mono-cell">{{ formatDateTime(item.createdAt) }}</td>
           <td class="num">
             @if (item.latestScore) {
@@ -122,19 +120,21 @@
             @if (item.latestScore) {
             <span class="badge" [class]="riskBadgeClass(item.latestScore.riskLevel)">{{ riskLabel(item.latestScore.riskLevel) }}</span>
             } @else {
-            <span class="badge badge-neutral">Chưa chấm</span>
+            <span class="badge badge-neutral">Chưa đánh giá</span>
             }
           </td>
           <td class="mono-cell">{{ item.latestScore?.modelVersion || '—' }}</td>
           <td><span class="badge" [class]="txnStatusBadgeClass(item.status)">{{ txnStatusLabel(item.status) }}</span></td>
           <td>
             @if (item.alertId) {
-            <span class="badge" [class]="alertStatusBadgeClass(item.alertStatus)">#{{ item.alertId }} · {{ alertStatusLabel(item.alertStatus) }}</span>
-            } @else { — }
+            <a class="link-inline" routerLink="/alerts">CB #{{ item.alertId }} ({{ alertStatusLabel(item.alertStatus) }})</a>
+            } @else {
+            <span class="muted">Không có</span>
+            }
           </td>
           <td>
             <button type="button" class="button button-secondary btn-sm" (click)="openDetail(item.id)">
-              Chi tiết
+              Xem hồ sơ
             </button>
           </td>
         </tr>
@@ -160,14 +160,14 @@
   <aside class="drawer-panel" (click)="$event.stopPropagation()" aria-label="Hồ sơ chi tiết giao dịch">
     <div class="drawer-head">
       <div>
-        <span class="eyebrow">HỒ SƠ GIAO DỊCH</span>
-        <h2>Transaction #{{ selectedDetail()?.id ?? '...' }}</h2>
+        <span class="eyebrow">HỒ SƠ CHI TIẾT GIAO DỊCH</span>
+        <h2>Giao dịch #{{ selectedDetail()?.id ?? '...' }}</h2>
       </div>
       <div class="heading-actions">
         @if (selectedDetail(); as detail) {
         <button type="button" class="button button-primary btn-sm" (click)="scoreTransaction(detail.id)"
           [disabled]="scoringId() === detail.id">
-          {{ scoringId() === detail.id ? 'Đang chấm điểm…' : 'Chấm điểm lại' }}
+          {{ scoringId() === detail.id ? 'Đang kiểm tra lại…' : 'Kiểm tra lại giao dịch' }}
         </button>
         }
         <button type="button" class="button button-secondary btn-sm" (click)="closeDetail()">Đóng</button>
@@ -185,16 +185,16 @@
     <table class="meta-table">
       <tbody>
         <tr>
-          <th>Nguồn dữ liệu</th><td>{{ detail.source }} {{ detail.sourceSystem ? '(' + detail.sourceSystem + ')' : '' }}</td>
+          <th>Nguồn giao dịch</th><td>{{ sourceLabel(detail.source) }} {{ detail.sourceSystem ? '(' + detail.sourceSystem + ')' : '' }}</td>
           <th>Trạng thái</th><td><span class="badge" [class]="txnStatusBadgeClass(detail.status)">{{ txnStatusLabel(detail.status) }}</span></td>
         </tr>
         <tr>
-          <th>Số tiền (Amount)</th><td class="num"><strong>{{ formatNumber(detail.amount) }}</strong></td>
-          <th>Thời gian (Time sec)</th><td class="num">{{ formatInteger(detail.timeSec) }} s</td>
+          <th>Số tiền</th><td class="num"><strong>{{ formatNumber(detail.amount) }}</strong></td>
+          <th>Mốc thời gian</th><td class="num">{{ formatInteger(detail.timeSec) }} giây</td>
         </tr>
         <tr>
-          <th>Thời điểm tạo</th><td class="mono-cell">{{ formatDateTime(detail.createdAt) }}</td>
-          <th>Mã cảnh báo</th>
+          <th>Thời điểm ghi nhận</th><td class="mono-cell">{{ formatDateTime(detail.createdAt) }}</td>
+          <th>Hồ sơ cảnh báo</th>
           <td>
             @if (detail.alert; as alert) {
             <a class="link-inline" routerLink="/alerts">Cảnh báo #{{ alert.id }} ({{ alertStatusLabel(alert.status) }})</a>
@@ -220,46 +220,46 @@
     <section class="detail-section panel">
       <div class="panel-header">
         <div>
-          <span class="eyebrow">KẾT QUẢ CHẤM ĐIỂM GẦN NHẤT</span>
-          <h3>Model {{ score.modelVersion }} · {{ predictionLabel(score.prediction) }}</h3>
+          <span class="eyebrow">KẾT QUẢ ĐÁNH GIÁ GẦN NHẤT</span>
+          <h3>Phiên bản {{ score.modelVersion }} · {{ predictionLabel(score.prediction) }}</h3>
         </div>
         <span class="badge" [class]="riskBadgeClass(score.riskLevel)">{{ riskLabel(score.riskLevel) }}</span>
       </div>
       <div class="panel-body">
         <div class="score-kpis">
-          <div><span>Xác suất gian lận</span><strong>{{ formatNumber(score.fraudProbability) }}%</strong></div>
-          <div><span>Điểm bất thường</span><strong>{{ formatNumber(score.anomalyScore) }}/100</strong></div>
-          <div><span>Ngưỡng phân loại</span><strong class="mono-cell">{{ formatNumber(score.thresholdUsed, 4) }}</strong></div>
+          <div><span>Nguy cơ gian lận</span><strong>{{ formatNumber(score.fraudProbability) }}%</strong></div>
+          <div><span>Độ bất thường</span><strong>{{ formatNumber(score.anomalyScore) }}/100</strong></div>
+          <div><span>Ngưỡng cảnh báo</span><strong class="mono-cell">{{ formatNumber(score.thresholdUsed, 4) }}</strong></div>
           <div><span>Điểm tổng hợp</span><strong>{{ formatNumber(score.finalScore) }}/100</strong></div>
-          <div><span>Điểm luật nghiệp vụ</span><strong>{{ formatNumber(score.ruleScore) }}/100</strong></div>
+          <div><span>Điểm quy tắc</span><strong>{{ formatNumber(score.ruleScore) }}/100</strong></div>
           <div><span>Thời gian xử lý</span><strong class="mono-cell">{{ score.latencyMs !== null && score.latencyMs !== undefined ? formatNumber(score.latencyMs, 2) + ' ms' : '—' }}</strong></div>
         </div>
 
         @if (score.correlationId) {
-        <div class="trace-line">Correlation ID: <span class="mono-cell">{{ score.correlationId }}</span></div>
+        <div class="trace-line">Mã tra cứu lượt xử lý: <span class="mono-cell">{{ score.correlationId }}</span></div>
         }
 
         @if (score.localExplanations?.length) {
-        <h4>Giải thích cục bộ SHAP ({{ score.explanationMethod || 'SHAP' }})</h4>
+        <h4>Nguyên nhân ảnh hưởng đến kết quả đánh giá</h4>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Đặc trưng</th>
-                <th class="num">Giá trị</th>
-                <th class="num">SHAP Value</th>
-                <th>Tác động</th>
+                <th>Chỉ số</th>
+                <th class="num">Giá trị đo được</th>
+                <th class="num">Mức tác động</th>
+                <th>Ý nghĩa</th>
               </tr>
             </thead>
             <tbody>
               @for (exp of score.localExplanations; track exp.feature) {
               <tr>
-                <td><strong>{{ exp.feature }}</strong></td>
+                <td><strong>{{ exp.feature.toUpperCase() }}</strong></td>
                 <td class="num mono-cell">{{ formatNumber(exp.value, 4) }}</td>
                 <td class="num mono-cell" [style.color]="exp.shap_value >= 0 ? 'var(--red)' : 'var(--green)'">
                   {{ exp.shap_value >= 0 ? '+' : '' }}{{ formatNumber(exp.shap_value, 4) }}
                 </td>
-                <td>{{ exp.shap_value >= 0 ? 'Tăng xác suất rủi ro' : 'Giảm xác suất rủi ro' }}</td>
+                <td>{{ exp.shap_value >= 0 ? 'Làm tăng nguy cơ rủi ro' : 'Giúp giao dịch an toàn hơn' }}</td>
               </tr>
               }
             </tbody>
@@ -268,7 +268,7 @@
         }
 
         @if (score.ruleHits.length > 0) {
-        <h4>Luật nghiệp vụ kích hoạt</h4>
+        <h4>Quy tắc kiểm tra đã kích hoạt</h4>
         <ul class="rule-list">
           @for (hit of score.ruleHits; track hit.id) {
           <li><strong>{{ hit.ruleCode }}</strong> (+{{ formatNumber(hit.points) }} điểm) — {{ hit.detail }}</li>
@@ -281,18 +281,18 @@
 
     <section class="detail-section panel">
       <div class="panel-header">
-        <h3>Lịch sử các lần chấm điểm ({{ detail.scoreHistory.length }})</h3>
+        <h3>Lịch sử các lần kiểm tra ({{ detail.scoreHistory.length }})</h3>
       </div>
       @if (detail.scoreHistory.length === 0) {
-      <div class="panel-body"><p class="muted" style="margin:0;">Giao dịch chưa có lịch sử chấm điểm.</p></div>
+      <div class="panel-body"><p class="muted" style="margin:0;">Giao dịch chưa có lịch sử kiểm tra.</p></div>
       } @else {
       <div class="table-wrap">
         <table class="data-table">
           <thead>
             <tr>
-              <th>Model Version</th>
-              <th class="num">Xác suất</th>
-              <th class="num">Bất thường</th>
+              <th>Phiên bản</th>
+              <th class="num">Nguy cơ</th>
+              <th class="num">Độ bất thường</th>
               <th>Mức rủi ro</th>
               <th>Thời gian</th>
             </tr>
@@ -315,7 +315,7 @@
 
     <section class="detail-section panel">
       <div class="panel-header">
-        <h3>Chi tiết 28 đặc trưng giao dịch (V1–V28)</h3>
+        <h3>Bảng 28 chỉ số hành vi giao dịch (V1–V28)</h3>
       </div>
       <div class="panel-body v-groups">
         @for (group of groupedFeatures(detail.features); track group.label) {

@@ -10,6 +10,8 @@ import {
 import { Subscription, filter, finalize } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { httpErrorMessage } from '../core/http-error-message';
+import { LiveStreamService } from '../core/live-stream.service';
+import { ScoringResultStore } from '../core/scoring-result.store';
 
 interface RouteMeta {
   group: string;
@@ -17,13 +19,13 @@ interface RouteMeta {
 }
 
 const ROUTE_META: Record<string, RouteMeta> = {
-  '/overview': { group: 'Giám sát', title: 'Tổng quan hệ thống' },
-  '/transactions': { group: 'Giám sát', title: 'Quản lý giao dịch' },
-  '/alerts': { group: 'Giám sát', title: 'Cảnh báo gian lận' },
-  '/scoring': { group: 'Phân tích', title: 'Phát hiện gian lận' },
-  '/results': { group: 'Phân tích', title: 'Kết quả chấm điểm' },
-  '/models': { group: 'Quản trị mô hình', title: 'Quản lý mô hình & Registry' },
-  '/monitoring': { group: 'Quản trị mô hình', title: 'Giám sát & Data Drift' }
+  '/overview': { group: 'Giám sát hằng ngày', title: 'Tổng quan rủi ro' },
+  '/transactions': { group: 'Giám sát hằng ngày', title: 'Sổ giao dịch' },
+  '/alerts': { group: 'Giám sát hằng ngày', title: 'Hồ sơ cảnh báo' },
+  '/scoring': { group: 'Kiểm tra & Phân tích', title: 'Kiểm tra giao dịch' },
+  '/results': { group: 'Kiểm tra & Phân tích', title: 'Kết quả phân tích' },
+  '/models': { group: 'Vận hành & Đánh giá', title: 'Phiên bản đánh giá' },
+  '/monitoring': { group: 'Vận hành & Đánh giá', title: 'Sức khỏe hệ thống' }
 };
 
 @Component({
@@ -36,6 +38,8 @@ const ROUTE_META: Record<string, RouteMeta> = {
 export class AppShellComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly liveStream = inject(LiveStreamService);
+  private readonly resultStore = inject(ScoringResultStore);
   private navSub?: Subscription;
 
   readonly session$ = this.auth.currentUser$;
@@ -53,6 +57,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.navSub?.unsubscribe();
+    this.liveStream.stop();
   }
 
   closeNav(): void {
@@ -66,10 +71,10 @@ export class AppShellComponent implements OnInit, OnDestroy {
 
   roleLabel(role: string): string {
     switch (role.replace(/^ROLE_/, '')) {
-      case 'QUAN_LY':
-        return 'Quản trị hệ thống (QUAN_LY)';
-      case 'NHAN_VIEN':
-        return 'Chuyên viên giám sát (NHAN_VIEN)';
+      case 'CHECKER':
+        return 'Người phê duyệt (Checker)';
+      case 'MAKER':
+        return 'Chuyên viên phân tích (Maker)';
       default:
         return role || 'Người dùng';
     }
@@ -82,6 +87,9 @@ export class AppShellComponent implements OnInit, OnDestroy {
   logout(): void {
     this.logoutError.set('');
     this.loggingOut.set(true);
+    this.liveStream.stop();
+    this.liveStream.clearLog();
+    this.resultStore.setResults([]);
     this.auth
       .logout()
       .pipe(finalize(() => this.loggingOut.set(false)))
@@ -93,6 +101,6 @@ export class AppShellComponent implements OnInit, OnDestroy {
 
   private syncRouteMeta(url: string): void {
     const path = url.split('?')[0];
-    this.currentMeta.set(ROUTE_META[path] ?? { group: 'Hệ thống', title: 'Giám sát gian lận' });
+    this.currentMeta.set(ROUTE_META[path] ?? { group: 'Hệ thống', title: 'Giám sát rủi ro' });
   }
 }

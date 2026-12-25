@@ -28,6 +28,6 @@ public final class Constant {
     public static final String VERDICT_NORMAL = "BINH_THUONG";
     public static final String VERDICT_NEED_MORE_INFO = "CAN_XEM_THEM";
 
-    public static final String ROLE_MANAGER = "QUAN_LY";
-    public static final String ROLE_STAFF = "NHAN_VIEN";
+    public static final String ROLE_CHECKER = "CHECKER";
+    public static final String ROLE_MAKER = "MAKER";
 }

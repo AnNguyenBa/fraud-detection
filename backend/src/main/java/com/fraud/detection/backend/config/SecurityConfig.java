@@ -56,7 +56,7 @@ public class SecurityConfig {
                         ).permitAll()
 
                         .requestMatchers("/admin/**", "/api/admin/**")
-                        .hasRole("QUAN_LY")
+                        .hasRole("CHECKER")
 
                         .anyRequest().authenticated()
                 )

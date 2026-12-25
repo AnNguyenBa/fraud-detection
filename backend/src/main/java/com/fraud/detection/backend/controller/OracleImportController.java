@@ -19,7 +19,7 @@ public class OracleImportController {
     }
 
     @PostMapping("/import")
-    @PreAuthorize("hasRole('QUAN_LY')")
+    @PreAuthorize("hasRole('CHECKER')")
     public OracleImportRunResult importPages(
             @RequestParam(defaultValue = "1") int maxPages
     ) {

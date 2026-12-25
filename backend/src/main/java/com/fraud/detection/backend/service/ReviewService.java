@@ -13,6 +13,7 @@ import com.fraud.detection.backend.repository.AlertReviewRepository;
 import com.fraud.detection.backend.repository.AppUserRepository;
 import com.fraud.detection.backend.repository.TxnRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,6 +59,16 @@ public class ReviewService {
             AlertReviewCreateRequest request,
             String reviewerUsername
     ) {
+        return createReview(alertId, request, reviewerUsername, true);
+    }
+
+    @Transactional
+    public AlertReviewResponse createReview(
+            Long alertId,
+            AlertReviewCreateRequest request,
+            String reviewerUsername,
+            boolean isChecker
+    ) {
         String verdict = request.verdict().trim().toUpperCase();
         if (!VALID_VERDICTS.contains(verdict)) {
             throw new IllegalArgumentException(
@@ -68,14 +79,28 @@ public class ReviewService {
         Alert alert = alertRepository.findById(alertId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy cảnh báo với ID: " + alertId));
 
+        if (!isChecker) {
+            if (Constant.ALERT_STATUS_CLOSED.equals(alert.getStatus())) {
+                throw new AccessDeniedException("Cảnh báo đã được CHECKER phê duyệt đóng, MAKER không thể chỉnh sửa.");
+            }
+            if (request.nextAlertStatus() != null
+                    && Constant.ALERT_STATUS_CLOSED.equalsIgnoreCase(request.nextAlertStatus().trim())) {
+                throw new AccessDeniedException("Chỉ CHECKER mới có quyền phê duyệt đóng cảnh báo.");
+            }
+        }
+
         AppUser reviewer = appUserRepository.findByUsername(reviewerUsername)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng: " + reviewerUsername));
 
-        String nextStatus = resolveNextAlertStatus(verdict, request.nextAlertStatus());
+        String nextStatus = isChecker
+                ? resolveNextAlertStatus(verdict, request.nextAlertStatus())
+                : Constant.ALERT_STATUS_REVIEWING;
         alert.setStatus(nextStatus);
         alertRepository.save(alert);
 
-        syncTransactionGroundTruthLabel(alert, verdict);
+        if (isChecker) {
+            syncTransactionGroundTruthLabel(alert, verdict);
+        }
 
         AlertReview review = new AlertReview();
         review.setAlert(alert);

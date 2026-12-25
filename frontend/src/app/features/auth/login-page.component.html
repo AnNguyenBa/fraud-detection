@@ -9,21 +9,21 @@
       </span>
       <span>
         <strong>SENTINEL</strong>
-        <small>ENTERPRISE FRAUD MONITORING</small>
+        <small>GIÁM SÁT RỦI RO GIAO DỊCH</small>
       </span>
     </div>
 
     <div class="brand-message">
-      <span class="eyebrow">HỆ THỐNG QUẢN TRỊ RỦI RO GIAO DỊCH</span>
-      <h1>Cổng Giám sát &amp; Điều tra Gian lận</h1>
-      <p>Hệ thống nội bộ phục vụ giám sát giao dịch thời gian thực, xử lý cảnh báo rủi ro và quản trị phiên bản mô hình chấm điểm.</p>
+      <span class="eyebrow">CỔNG NGHIỆP VỤ QUẢN TRỊ RỦI RO</span>
+      <h1>Hệ thống Giám sát &amp; Điều tra Giao dịch Bất thường</h1>
+      <p>Hỗ trợ chuyên viên theo dõi giao dịch theo thời gian thực, thẩm định hồ sơ cảnh báo và quản lý quy trình phê duyệt hai bước minh bạch.</p>
     </div>
 
     <table class="system-specs" aria-label="Thông tin vận hành hệ thống">
       <tbody>
-        <tr><td>Phạm vi nghiệp vụ</td><td>Giám sát giao dịch &amp; Điều tra cảnh báo</td></tr>
-        <tr><td>Động cơ phân tích</td><td>Chấm điểm rủi ro đa lớp &amp; Giải thích đặc trưng</td></tr>
-        <tr><td>Kiểm soát truy cập</td><td>Phân quyền vai trò (QUAN_LY / NHAN_VIEN)</td></tr>
+        <tr><td>Phạm vi nghiệp vụ</td><td>Giám sát giao dịch &amp; Xử lý hồ sơ cảnh báo</td></tr>
+        <tr><td>Hỗ trợ quyết định</td><td>Đánh giá mức độ rủi ro &amp; Giải thích nguyên nhân</td></tr>
+        <tr><td>Quy trình kiểm soát</td><td>Phân tách Chuyên viên (Maker) &amp; Phê duyệt (Checker)</td></tr>
       </tbody>
     </table>
   </section>
@@ -31,9 +31,9 @@
   <section class="form-panel">
     <div class="login-card">
       <div class="login-head">
-        <span class="eyebrow">XÁC THỰC NỘI BỘ</span>
+        <span class="eyebrow">ĐĂNG NHẬP NỘI BỘ</span>
         <h2>Đăng nhập hệ thống</h2>
-        <p class="intro">Đăng nhập bằng tài khoản nghiệp vụ đã được cấp quyền truy cập.</p>
+        <p class="intro">Sử dụng tài khoản nghiệp vụ đã được cấp quyền truy cập.</p>
       </div>
 
       @if (errorMessage()) {
@@ -79,11 +79,11 @@
         </div>
 
         <button class="button button-primary submit-button" type="submit" [disabled]="loading()">
-          {{ loading() ? 'Đang xác thực phiên…' : 'Đăng nhập hệ thống' }}
+          {{ loading() ? 'Đang xác thực…' : 'Đăng nhập hệ thống' }}
         </button>
       </form>
     </div>
 
-    <footer>Sentinel Fraud Monitoring · Phiên bản doanh nghiệp · Chỉ dành cho nhân sự được ủy quyền</footer>
+    <footer>Sentinel Enterprise Risk Management · Chỉ dành cho nhân sự được ủy quyền</footer>
   </section>
 </main>

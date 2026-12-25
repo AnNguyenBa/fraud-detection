@@ -17,7 +17,7 @@ import {
   LinearScale,
   Tooltip
 } from 'chart.js';
-import { forkJoin, finalize } from 'rxjs';
+import { Subscription, forkJoin, finalize } from 'rxjs';
 import {
   AbExperimentOverview,
   ModelComparisonEntry,
@@ -73,7 +73,7 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
   readonly metrics = signal<ModelMetricsResponse | null>(null);
   readonly registry = signal<ModelRegistryResponse | null>(null);
   readonly experiment = signal<AbExperimentOverview | null>(null);
-  readonly isManager = signal(false);
+  readonly isChecker = signal(false);
   readonly lastUpdatedAt = signal<string | null>(null);
   readonly pendingAction = signal<PendingModelAction | null>(null);
 
@@ -91,17 +91,19 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
   readonly formatDateTime = formatDateTime;
 
   private charts: Chart[] = [];
+  private sessionSub?: Subscription;
 
   ngOnInit(): void {
-    this.auth.loadSession().subscribe((session) => {
-      const manager =
-        session?.roles.some((r) => r.replace(/^ROLE_/, '') === 'QUAN_LY') ?? false;
-      this.isManager.set(manager);
+    this.sessionSub = this.auth.currentUser$.subscribe((session) => {
+      const checker =
+        session?.roles.some((r) => r.replace(/^ROLE_/, '') === 'CHECKER') ?? false;
+      this.isChecker.set(checker);
     });
     this.loadAll();
   }
 
   ngOnDestroy(): void {
+    this.sessionSub?.unsubscribe();
     this.destroyCharts();
   }
 
@@ -172,6 +174,34 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
     }
   }
 
+  versionStatusLabel(status: string): string {
+    switch (status) {
+      case 'ACTIVE':
+        return 'Đang áp dụng';
+      case 'CANDIDATE':
+        return 'Đang thử nghiệm';
+      case 'ARCHIVED':
+        return 'Đã lưu trữ';
+      default:
+        return status || '—';
+    }
+  }
+
+  historyActionLabel(action: string): string {
+    switch (action) {
+      case 'PROMOTE':
+        return 'Kích hoạt phiên bản';
+      case 'REGISTER_AND_PROMOTE':
+        return 'Đăng ký & Kích hoạt';
+      case 'ROLLBACK':
+        return 'Khôi phục phiên bản cũ';
+      case 'REGISTER':
+        return 'Đăng ký phiên bản mới';
+      default:
+        return action;
+    }
+  }
+
   comparisonEntries(): ModelComparisonEntry[] {
     const comp = this.metrics()?.model_comparison;
     if (!comp?.models) {
@@ -181,7 +211,7 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
   }
 
   openPromoteModal(version: string): void {
-    if (!this.isManager()) {
+    if (!this.isChecker()) {
       return;
     }
     this.actionReason = '';
@@ -194,7 +224,7 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
 
   openRollbackModal(): void {
     const previous = this.registry()?.previous_version;
-    if (!this.isManager() || !previous) {
+    if (!this.isChecker() || !previous) {
       return;
     }
     this.actionReason = '';
@@ -212,7 +242,7 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
 
   confirmModalAction(): void {
     const action = this.pendingAction();
-    if (!action || !this.isManager()) {
+    if (!action || !this.isChecker()) {
       return;
     }
 
@@ -255,9 +285,25 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
   }
 
   saveAbConfig(): void {
-    if (!this.isManager()) {
+    if (!this.isChecker()) {
       return;
     }
+
+    const traffic = Number(this.abTrafficPercent);
+    const minSamples = Number(this.abMinSamples);
+    if (!Number.isFinite(traffic) || traffic < 0 || traffic > 100) {
+      this.errorMessage.set('Tỷ lệ phân luồng Candidate phải nằm trong khoảng từ 0 đến 100%.');
+      return;
+    }
+    if (!Number.isFinite(minSamples) || minSamples < 10) {
+      this.errorMessage.set('Số mẫu tối thiểu mỗi nhánh phải từ 10 trở lên.');
+      return;
+    }
+    if (this.abActive && this.abControl === this.abCandidate) {
+      this.errorMessage.set('Khi kích hoạt A/B Routing, phiên bản Control và Candidate nên khác nhau.');
+      return;
+    }
+
     this.actionLoading.set(true);
     this.actionMessage.set('');
     this.errorMessage.set('');
@@ -299,19 +345,19 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
             labels: compModels.map((m) => m.model_name),
             datasets: [
               {
-                label: 'Test PR-AUC (%)',
+                label: 'Độ chính xác bắt gian lận (%)',
                 data: compModels.map((m) => m.test_metrics.pr_auc * 100),
                 backgroundColor: '#1b5299',
                 borderRadius: 2
               },
               {
-                label: 'Test F1-score (%)',
+                label: 'Độ cân bằng tổng thể (%)',
                 data: compModels.map((m) => m.test_metrics.f1_score * 100),
                 backgroundColor: '#157347',
                 borderRadius: 2
               },
               {
-                label: 'Test ROC-AUC (%)',
+                label: 'Độ phân tách rủi ro (%)',
                 data: compModels.map((m) => m.test_metrics.roc_auc * 100),
                 backgroundColor: '#b45309',
                 borderRadius: 2

@@ -1,16 +1,16 @@
 <section class="page-heading">
   <div>
-    <span class="eyebrow">QUẢN TRỊ MÔ HÌNH · REGISTRY &amp; A/B TESTING</span>
-    <h1>Quản lý mô hình &amp; Phân luồng A/B</h1>
-    <p>So sánh hiệu năng thuật toán, quản lý phiên bản MLflow Registry, lịch sử thao tác và điều phối A/B Testing.</p>
+    <span class="eyebrow">VẬN HÀNH &amp; ĐÁNH GIÁ</span>
+    <h1>Quản lý phiên bản đánh giá</h1>
+    <p>Theo dõi hiệu quả các phiên bản hệ thống đánh giá, chọn phiên bản áp dụng chính thức và thử nghiệm song song trên lưu lượng thực tế.</p>
   </div>
   <div class="heading-actions">
     @if (lastUpdatedAt()) {
     <span class="timestamp-meta">Cập nhật: {{ formatDateTime(lastUpdatedAt()) }}</span>
     }
-    @if (isManager() && registry()?.previous_version) {
+    @if (isChecker() && registry()?.previous_version) {
     <button type="button" class="button button-secondary" (click)="openRollbackModal()" [disabled]="actionLoading()">
-      Rollback ({{ registry()?.previous_version }})
+      Khôi phục bản trước ({{ registry()?.previous_version }})
     </button>
     }
     <button type="button" class="button button-secondary" (click)="loadAll()" [disabled]="loading()">
@@ -19,9 +19,9 @@
   </div>
 </section>
 
-@if (!isManager() && !loading()) {
+@if (!isChecker() && !loading()) {
 <div class="notice-bar">
-  <strong>Quyền xem chỉ đọc:</strong> Bạn có thể theo dõi chỉ số đánh giá và lịch sử phiên bản mô hình. Các thao tác kích hoạt, khôi phục và cấu hình phân luồng A/B chỉ dành cho tài khoản Quản lý.
+  <strong>Quyền xem chỉ đọc (Chuyên viên Maker):</strong> Bạn có thể theo dõi chỉ số hiệu quả và lịch sử thay đổi phiên bản. Thao tác kích hoạt, khôi phục hoặc điều chỉnh thử nghiệm song song chỉ dành cho Người phê duyệt (Checker).
 </div>
 }
 
@@ -34,17 +34,17 @@
 }
 
 @if (loading() && !metrics()) {
-<section class="panel empty-state"><strong>Đang tải thông tin Model Registry và kết quả đánh giá…</strong></section>
+<section class="panel empty-state"><strong>Đang tải thông tin các phiên bản đánh giá…</strong></section>
 } @else {
 
 @if (registry(); as reg) {
 <section class="panel section-panel">
   <div class="panel-header">
     <div>
-      <span class="eyebrow">MODEL REGISTRY (MLFLOW)</span>
-      <h2>Phiên bản mô hình đã đăng ký ({{ reg.registered_model_name }})</h2>
+      <span class="eyebrow">DANH SÁCH PHIÊN BẢN</span>
+      <h2>Các phiên bản hệ thống đánh giá hiện có</h2>
     </div>
-    <span class="badge badge-info">Đang phục vụ: {{ reg.active_version || '—' }}</span>
+    <span class="badge badge-info">Đang áp dụng: {{ reg.active_version || '—' }}</span>
   </div>
 
   <div class="table-wrap">
@@ -52,14 +52,14 @@
       <thead>
         <tr>
           <th>Phiên bản</th>
-          <th>Mô hình</th>
-          <th class="num">Features</th>
-          <th class="num">Ngưỡng</th>
-          <th class="num">Test PR-AUC</th>
-          <th class="num">Test F1</th>
+          <th>Tên phương pháp</th>
+          <th class="num">Số chỉ số</th>
+          <th class="num">Ngưỡng cảnh báo</th>
+          <th class="num">Độ chính xác bắt gian lận</th>
+          <th class="num">Độ cân bằng tổng thể</th>
           <th>Trạng thái</th>
-          <th>MLflow Run</th>
-          @if (isManager()) {
+          <th>Mã lưu trữ</th>
+          @if (isChecker()) {
           <th>Thao tác</th>
           }
         </tr>
@@ -76,19 +76,19 @@
           <td>
             <span class="badge"
               [class]="ver.status === 'ACTIVE' ? 'badge-success' : (ver.status === 'CANDIDATE' ? 'badge-info' : 'badge-neutral')">
-              {{ ver.status }}
+              {{ versionStatusLabel(ver.status) }}
             </span>
           </td>
-          <td class="mono-cell">{{ ver.mlflow_run_id ? ver.mlflow_run_id.slice(0, 10) + '…' : 'baseline' }}</td>
-          @if (isManager()) {
+          <td class="mono-cell">{{ ver.mlflow_run_id ? ver.mlflow_run_id.slice(0, 10) + '…' : 'Mặc định' }}</td>
+          @if (isChecker()) {
           <td>
             @if (ver.status !== 'ACTIVE') {
             <button type="button" class="button button-primary btn-sm" (click)="openPromoteModal(ver.version)"
               [disabled]="actionLoading()">
-              Kích hoạt
+              Áp dụng bản này
             </button>
             } @else {
-            <span class="muted">Đang chạy</span>
+            <span class="muted">Đang áp dụng</span>
             }
           </td>
           }
@@ -104,21 +104,21 @@
 <section class="panel section-panel">
   <div class="panel-header">
     <div>
-      <span class="eyebrow">A/B TESTING &amp; TRAFFIC ROUTING</span>
-      <h2>So sánh Control vs Candidate trên lưu lượng thực tế</h2>
+      <span class="eyebrow">THỬ NGHIỆM SONG SONG</span>
+      <h2>Đối chiếu hai phiên bản trên giao dịch thực tế</h2>
     </div>
     <span class="badge" [class]="ab.statisticallyReady ? 'badge-success' : 'badge-warning'">
-      {{ ab.statisticallyReady ? 'Đủ mẫu thống kê' : 'Chưa đủ mẫu (' + ab.minSamplesRequired + '/nhánh)' }}
+      {{ ab.statisticallyReady ? 'Đủ dữ liệu đánh giá' : 'Chưa đủ mẫu (' + ab.minSamplesRequired + ' GD/nhánh)' }}
     </span>
   </div>
 
   <div class="panel-body">
     <p class="ab-note">{{ ab.note }}</p>
 
-    @if (isManager()) {
+    @if (isChecker()) {
     <div class="ab-form">
       <div class="filter-group">
-        <label for="ab-ctrl">Control</label>
+        <label for="ab-ctrl">Phiên bản chính</label>
         <select id="ab-ctrl" class="field-control" [(ngModel)]="abControl">
           @for (ver of registryVersions(); track ver.version) {
           <option [value]="ver.version">{{ ver.version }}</option>
@@ -126,7 +126,7 @@
         </select>
       </div>
       <div class="filter-group">
-        <label for="ab-cand">Candidate</label>
+        <label for="ab-cand">Phiên bản thử nghiệm</label>
         <select id="ab-cand" class="field-control" [(ngModel)]="abCandidate">
           @for (ver of registryVersions(); track ver.version) {
           <option [value]="ver.version">{{ ver.version }}</option>
@@ -134,18 +134,18 @@
         </select>
       </div>
       <div class="filter-group">
-        <label for="ab-pct">% Traffic sang Candidate (0–100)</label>
+        <label for="ab-pct">% Giao dịch đưa vào thử nghiệm (0–100)</label>
         <input id="ab-pct" class="field-control" type="number" min="0" max="100" [(ngModel)]="abTrafficPercent" />
       </div>
       <div class="filter-group">
-        <label for="ab-min">Mẫu tối thiểu / nhánh</label>
+        <label for="ab-min">Số giao dịch tối thiểu mỗi nhánh</label>
         <input id="ab-min" class="field-control" type="number" min="10" [(ngModel)]="abMinSamples" />
       </div>
       <label class="ab-toggle">
-        <input type="checkbox" [(ngModel)]="abActive" /> Kích hoạt A/B Routing
+        <input type="checkbox" [(ngModel)]="abActive" /> Bật thử nghiệm song song
       </label>
       <button type="button" class="button button-primary" (click)="saveAbConfig()" [disabled]="actionLoading()">
-        Lưu cấu hình A/B
+        Lưu cấu hình
       </button>
     </div>
     }
@@ -156,12 +156,12 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th>Version</th>
-          <th class="num">Số mẫu đã chấm</th>
-          <th class="num">Dự đoán Fraud</th>
-          <th class="num">Tỷ lệ Fraud</th>
-          <th class="num">Xác suất TB</th>
-          <th class="num">Độ trễ TB (ms)</th>
+          <th>Phiên bản</th>
+          <th class="num">Số giao dịch đã kiểm</th>
+          <th class="num">Số ca cảnh báo</th>
+          <th class="num">Tỷ lệ cảnh báo</th>
+          <th class="num">Nguy cơ TB</th>
+          <th class="num">Tốc độ xử lý TB</th>
         </tr>
       </thead>
       <tbody>
@@ -186,10 +186,10 @@
 <section class="panel section-panel">
   <div class="panel-header">
     <div>
-      <span class="eyebrow">SO SÁNH HIỆU NĂNG THUẬT TOÁN</span>
-      <h2>Kết quả huấn luyện &amp; tối ưu ngưỡng trên tập Validation / Test</h2>
+      <span class="eyebrow">SO SÁNH HIỆU QUẢ PHƯƠNG PHÁP</span>
+      <h2>Kết quả kiểm thử 5 phương pháp phát hiện rủi ro</h2>
     </div>
-    <span class="badge badge-success">Đang chọn: {{ comp.selected_model }} (ngưỡng {{ formatNumber(comp.selected_threshold, 4) }})</span>
+    <span class="badge badge-success">Đang chọn: {{ comp.selected_model }} (Ngưỡng {{ formatNumber(comp.selected_threshold, 4) }})</span>
   </div>
   <div class="panel-body">
     <p class="ab-note" style="margin-bottom: 0;">{{ comp.selection_rationale }}</p>
@@ -199,17 +199,16 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th>Thuật toán</th>
-          <th>Hướng tiếp cận</th>
-          <th class="num">Ngưỡng (Val)</th>
-          <th class="num">Val PR-AUC</th>
-          <th class="num">Val F1</th>
-          <th class="num">Test PR-AUC</th>
-          <th class="num">Test ROC-AUC</th>
-          <th class="num">Test Precision</th>
-          <th class="num">Test Recall</th>
-          <th class="num">Test F1</th>
-          <th class="num">TP / FP / FN</th>
+          <th>Phương pháp</th>
+          <th>Cách tiếp cận</th>
+          <th class="num">Ngưỡng tối ưu</th>
+          <th class="num">Hiệu quả kiểm định</th>
+          <th class="num">Độ chính xác bắt gian lận</th>
+          <th class="num">Độ phân tách rủi ro</th>
+          <th class="num">Độ tin cậy cảnh báo</th>
+          <th class="num">Tỷ lệ bắt trúng</th>
+          <th class="num">Cân bằng tổng thể</th>
+          <th class="num">Đúng / Báo nhầm / Bỏ sót</th>
         </tr>
       </thead>
       <tbody>
@@ -218,13 +217,12 @@
           <td>
             <strong>{{ m.model_name }}</strong>
             @if (m.model_name === comp.selected_model) {
-            <span class="badge badge-success" style="margin-left: .35rem;">Chọn</span>
+            <span class="badge badge-success" style="margin-left: .35rem;">Khuyên dùng</span>
             }
           </td>
           <td>{{ m.paradigm }}</td>
           <td class="num">{{ formatNumber(m.validation_metrics.threshold, 4) }}</td>
           <td class="num">{{ formatPercent(m.validation_metrics.pr_auc) }}</td>
-          <td class="num">{{ formatPercent(m.validation_metrics.f1_score) }}</td>
           <td class="num"><strong>{{ formatPercent(m.test_metrics.pr_auc) }}</strong></td>
           <td class="num">{{ formatPercent(m.test_metrics.roc_auc) }}</td>
           <td class="num">{{ formatPercent(m.test_metrics.precision) }}</td>
@@ -247,23 +245,23 @@
   <article class="panel">
     <div class="panel-header">
       <div>
-        <span class="eyebrow">SO SÁNH HIỆU NĂNG</span>
-        <h2>PR-AUC, F1 và ROC-AUC trên Test (%)</h2>
+        <span class="eyebrow">BIỂU ĐỒ ĐỐI CHIẾU</span>
+        <h2>So sánh hiệu quả giữa các phương pháp (%)</h2>
       </div>
     </div>
     <div class="panel-body">
-      <div class="chart-box"><canvas #comparisonCanvas aria-label="Biểu đồ so sánh 5 mô hình"></canvas></div>
+      <div class="chart-box"><canvas #comparisonCanvas aria-label="Biểu đồ so sánh 5 phương pháp"></canvas></div>
     </div>
   </article>
   <article class="panel">
     <div class="panel-header">
       <div>
-        <span class="eyebrow">TOÀN MÔ HÌNH</span>
-        <h2>Top 10 đặc trưng quan trọng nhất (Global Importance)</h2>
+        <span class="eyebrow">YẾU TỐ ẢNH HƯỞNG CHUNG</span>
+        <h2>10 chỉ số tác động nhiều nhất đến đánh giá</h2>
       </div>
     </div>
     <div class="panel-body">
-      <div class="chart-box"><canvas #importanceCanvas aria-label="Biểu đồ mức độ quan trọng đặc trưng"></canvas></div>
+      <div class="chart-box"><canvas #importanceCanvas aria-label="Biểu đồ các chỉ số tác động nhiều nhất"></canvas></div>
     </div>
   </article>
 </section>
@@ -271,22 +269,22 @@
 <section class="panel section-panel">
   <div class="panel-header">
     <div>
-      <span class="eyebrow">NHẬT KÝ VẬN HÀNH REGISTRY</span>
-      <h2>Lịch sử thao tác kích hoạt &amp; Rollback</h2>
+      <span class="eyebrow">NHẬT KÝ THAY ĐỔI</span>
+      <h2>Lịch sử kích hoạt &amp; khôi phục phiên bản</h2>
     </div>
-    <span class="badge badge-neutral">{{ registryHistory().length }} bản ghi</span>
+    <span class="badge badge-neutral">{{ registryHistory().length }} lượt thao tác</span>
   </div>
 
   @if (registryHistory().length === 0) {
-  <div class="empty-state"><strong>Chưa ghi nhận thao tác thay đổi phiên bản mô hình.</strong></div>
+  <div class="empty-state"><strong>Chưa có thay đổi phiên bản nào được ghi nhận.</strong></div>
   } @else {
   <div class="table-wrap">
     <table class="data-table">
       <thead>
         <tr>
-          <th>Thời điểm (UTC)</th>
-          <th>Hành động</th>
-          <th>Phiên bản / Chuyển đổi</th>
+          <th>Thời điểm</th>
+          <th>Thao tác</th>
+          <th>Thay đổi phiên bản</th>
           <th>Lý do / Ghi chú</th>
         </tr>
       </thead>
@@ -295,7 +293,7 @@
         <tr>
           <td class="num">{{ formatDateTime(item.timestamp) }}</td>
           <td>
-            <span class="badge" [class]="historyActionBadgeClass(item.action)">{{ item.action }}</span>
+            <span class="badge" [class]="historyActionBadgeClass(item.action)">{{ historyActionLabel(item.action) }}</span>
           </td>
           <td class="mono-cell"><strong>{{ item.transition }}</strong></td>
           <td>{{ item.reason }}</td>
@@ -311,20 +309,20 @@
 <section class="panel section-panel">
   <div class="panel-header">
     <div>
-      <span class="eyebrow">MLFLOW TRACKING</span>
-      <h2>Lịch sử thí nghiệm gần đây</h2>
+      <span class="eyebrow">NHẬT KÝ KIỂM THỬ</span>
+      <h2>Các đợt kiểm định hiệu năng gần đây</h2>
     </div>
   </div>
   <div class="table-wrap">
     <table class="data-table">
       <thead>
         <tr>
-          <th>Run Name</th>
-          <th>Run ID</th>
+          <th>Tên đợt kiểm định</th>
+          <th>Mã lưu trữ</th>
           <th>Trạng thái</th>
-          <th class="num">Val PR-AUC</th>
-          <th class="num">Test PR-AUC</th>
-          <th class="num">Test F1</th>
+          <th class="num">Hiệu quả kiểm định</th>
+          <th class="num">Độ chính xác thực nghiệm</th>
+          <th class="num">Độ cân bằng tổng thể</th>
         </tr>
       </thead>
       <tbody>
@@ -332,7 +330,7 @@
         <tr>
           <td><strong>{{ run.run_name }}</strong></td>
           <td class="mono-cell">{{ run.run_id.slice(0, 12) }}…</td>
-          <td><span class="badge badge-success">{{ run.status }}</span></td>
+          <td><span class="badge badge-success">{{ run.status === 'FINISHED' ? 'Hoàn tất' : run.status }}</span></td>
           <td class="num">{{ run.metrics['val_pr_auc'] !== undefined ? formatPercent(run.metrics['val_pr_auc']) : '—' }}</td>
           <td class="num">{{ run.metrics['test_pr_auc'] !== undefined ? formatPercent(run.metrics['test_pr_auc']) : '—' }}</td>
           <td class="num">{{ run.metrics['test_f1'] !== undefined ? formatPercent(run.metrics['test_f1']) : '—' }}</td>
@@ -350,24 +348,24 @@
   <div class="modal-dialog">
     <div class="panel-header">
       <div>
-        <span class="eyebrow">XÁC NHẬN THAO TÁC QUẢN TRỊ</span>
+        <span class="eyebrow">XÁC NHẬN THAY ĐỔI</span>
         <h2 id="confirm-modal-title">
-          {{ modal.type === 'promote' ? 'Xác nhận kích hoạt mô hình' : 'Xác nhận Rollback mô hình' }}
+          {{ modal.type === 'promote' ? 'Xác nhận áp dụng phiên bản mới' : 'Xác nhận khôi phục phiên bản trước' }}
         </h2>
       </div>
     </div>
     <div class="modal-body">
       <p style="margin: 0;">
         @if (modal.type === 'promote') {
-        Hệ thống sẽ chuyển mô hình chính đang phục vụ từ <strong>{{ modal.currentActive || '—' }}</strong> sang phiên bản <strong>{{ modal.targetVersion }}</strong>.
+        Hệ thống sẽ chuyển phiên bản đang áp dụng từ <strong>{{ modal.currentActive || '—' }}</strong> sang <strong>{{ modal.targetVersion }}</strong>.
         } @else {
-        Hệ thống sẽ khôi phục (Rollback) mô hình chính từ <strong>{{ modal.currentActive || '—' }}</strong> về phiên bản trước đó <strong>{{ modal.targetVersion }}</strong>.
+        Hệ thống sẽ khôi phục phiên bản đang áp dụng từ <strong>{{ modal.currentActive || '—' }}</strong> về <strong>{{ modal.targetVersion }}</strong>.
         }
       </p>
       <div>
-        <label class="field-label" for="modal-reason">Lý do thao tác (ghi vào nhật ký Registry)</label>
+        <label class="field-label" for="modal-reason">Lý do thay đổi (lưu vào nhật ký)</label>
         <input id="modal-reason" class="field-control" type="text" [(ngModel)]="actionReason"
-          [placeholder]="modal.type === 'promote' ? 'Ví dụ: Hiệu năng PR-AUC vượt trội trên tập Test' : 'Ví dụ: Khôi phục do tỷ lệ cảnh báo tăng bất thường'" />
+          [placeholder]="modal.type === 'promote' ? 'Ví dụ: Tỷ lệ phát hiện gian lận chính xác hơn' : 'Ví dụ: Khôi phục do tỷ lệ cảnh báo nhầm tăng'" />
       </div>
     </div>
     <div class="modal-footer">
@@ -376,7 +374,7 @@
       </button>
       <button type="button" class="button" [class.button-primary]="modal.type === 'promote'"
         [class.button-danger]="modal.type === 'rollback'" (click)="confirmModalAction()" [disabled]="actionLoading()">
-        {{ actionLoading() ? 'Đang xử lý…' : (modal.type === 'promote' ? 'Xác nhận kích hoạt' : 'Xác nhận Rollback') }}
+        {{ actionLoading() ? 'Đang xử lý…' : (modal.type === 'promote' ? 'Xác nhận áp dụng' : 'Xác nhận khôi phục') }}
       </button>
     </div>
   </div>

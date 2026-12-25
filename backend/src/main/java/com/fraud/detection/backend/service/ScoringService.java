@@ -144,14 +144,14 @@ public class ScoringService {
             throw new IllegalStateException("Không thể lưu danh sách giao dịch trước khi chấm điểm");
         }
 
-        return scoreSavedTransactions(savedTxns, request);
+        return scoreSavedTransactions(savedTxns, request, true);
     }
 
     public MlScoreResult scoreExistingTransaction(Long txnId) {
         Txn txn = txnRepository.findById(txnId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch với ID: " + txnId));
         MlScoreRequest request = new MlScoreRequest(List.of(toTransactionMap(txn)));
-        MlScoreResponse response = scoreSavedTransactions(List.of(txn), request);
+        MlScoreResponse response = scoreSavedTransactions(List.of(txn), request, false);
         return response.results().get(0);
     }
 
@@ -159,7 +159,11 @@ public class ScoringService {
         return mlScoringClient.getMetrics();
     }
 
-    private MlScoreResponse scoreSavedTransactions(List<Txn> savedTxns, MlScoreRequest request) {
+    private MlScoreResponse scoreSavedTransactions(
+            List<Txn> savedTxns,
+            MlScoreRequest request,
+            boolean isNewBatch
+    ) {
         String correlationId = UUID.randomUUID().toString();
         String routingKey = savedTxns.isEmpty() || savedTxns.get(0).getId() == null
                 ? correlationId
@@ -179,16 +183,17 @@ public class ScoringService {
             throw ex;
         }
 
-        return transactionOperations.execute(status -> persistScoringResults(savedTxns, rawResponse, correlationId));
+        return transactionOperations.execute(
+                status -> persistScoringResults(savedTxns, rawResponse, correlationId, isNewBatch)
+        );
     }
 
     private List<Txn> persistPendingTransactions(List<Map<String, Object>> transactions) {
         List<Txn> entities = new ArrayList<>(transactions.size());
         for (Map<String, Object> map : transactions) {
-            Txn txn = toEntity(map);
-            entities.add(txnRepository.save(txn));
+            entities.add(toEntity(map));
         }
-        return entities;
+        return txnRepository.saveAll(entities);
     }
 
     private void markTransactionsFailed(List<Txn> savedTxns) {
@@ -196,8 +201,8 @@ public class ScoringService {
             transactionOperations.executeWithoutResult(status -> {
                 for (Txn txn : savedTxns) {
                     txn.setStatus(Constant.TXN_STATUS_ERROR);
-                    txnRepository.save(txn);
                 }
+                txnRepository.saveAll(savedTxns);
             });
         } catch (RuntimeException persistenceEx) {
             logger.warn("Không thể cập nhật trạng thái LOI_CHAM cho giao dịch", persistenceEx);
@@ -207,11 +212,11 @@ public class ScoringService {
     private MlScoreResponse persistScoringResults(
             List<Txn> savedTxns,
             MlScoreResponse rawResponse,
-            String fallbackCorrelationId
+            String fallbackCorrelationId,
+            boolean isNewBatch
     ) {
         ModelVersion modelVersion = resolveModelVersion(rawResponse.modelVersion());
         LocalDateTime now = LocalDateTime.now();
-        List<MlScoreResult> enrichedResults = new ArrayList<>(savedTxns.size());
         String effectiveCorrelationId = (rawResponse.correlationId() != null && !rawResponse.correlationId().isBlank())
                 ? rawResponse.correlationId()
                 : fallbackCorrelationId;
@@ -219,7 +224,39 @@ public class ScoringService {
                 ? BigDecimal.valueOf(rawResponse.latencyMs()).setScale(3, RoundingMode.HALF_UP)
                 : null;
 
-        for (int i = 0; i < savedTxns.size(); i++) {
+        Map<Long, TxnScore> existingScoresByTxnId = new LinkedHashMap<>();
+        Map<Long, Alert> existingAlertsByScoreId = new LinkedHashMap<>();
+        if (!isNewBatch && !savedTxns.isEmpty()) {
+            List<Long> txnIds = savedTxns.stream().map(Txn::getId).toList();
+            for (TxnScore existing : txnScoreRepository.findByTxnIdInAndModelVersionId(txnIds, modelVersion.getId())) {
+                existingScoresByTxnId.put(existing.getTxn().getId(), existing);
+            }
+            if (!existingScoresByTxnId.isEmpty()) {
+                List<Long> existingScoreIds = existingScoresByTxnId.values().stream()
+                        .map(TxnScore::getId)
+                        .toList();
+                scoreRuleHitRepository.deleteByScoreIdIn(existingScoreIds);
+                for (Alert existingAlert : alertRepository.findByScoreIdIn(existingScoreIds)) {
+                    existingAlertsByScoreId.put(existingAlert.getScore().getId(), existingAlert);
+                }
+            }
+        }
+
+        int count = savedTxns.size();
+        List<TxnScore> scoresToSave = new ArrayList<>(count);
+        List<List<RuleEvaluationHit>> rowRuleHits = new ArrayList<>(count);
+        List<Boolean> needsAlert = new ArrayList<>(count);
+        List<String> riskLevels = new ArrayList<>(count);
+        List<String> predictions = new ArrayList<>(count);
+        List<Boolean> fraudFlags = new ArrayList<>(count);
+        List<Boolean> anomalyFlags = new ArrayList<>(count);
+        List<Double> resolvedThresholds = new ArrayList<>(count);
+        List<List<LocalExplanationFeature>> rowLocalExplanations = new ArrayList<>(count);
+        List<String> rowExplanationMethods = new ArrayList<>(count);
+        List<BigDecimal> rowRuleScores = new ArrayList<>(count);
+        List<BigDecimal> rowFinalScores = new ArrayList<>(count);
+
+        for (int i = 0; i < count; i++) {
             Txn txn = savedTxns.get(i);
             MlScoreResult raw = rawResponse.results().get(i);
 
@@ -247,10 +284,7 @@ public class ScoringService {
             BigDecimal fraudProb = scaleScore(raw.fraudProbability());
             BigDecimal finalScore = calculateFinalScore(fraudProb, anomalyScore, ruleScore);
 
-            TxnScore txnScore = txnScoreRepository
-                    .findByTxnIdAndModelVersionId(txn.getId(), modelVersion.getId())
-                    .orElseGet(TxnScore::new);
-
+            TxnScore txnScore = existingScoresByTxnId.getOrDefault(txn.getId(), new TxnScore());
             txnScore.setTxn(txn);
             txnScore.setModelVersion(modelVersion);
             txnScore.setAnomalyScore(anomalyScore);
@@ -271,53 +305,92 @@ public class ScoringService {
             txnScore.setTopFeatures(serializeTopFeatures(raw.topFeatures()));
             txnScore.setScoredAt(now);
 
-            TxnScore savedScore = txnScoreRepository.save(txnScore);
+            scoresToSave.add(txnScore);
+            rowRuleHits.add(ruleHits);
+            needsAlert.add(Constant.RISK_HIGH.equals(riskLevel) || isFraud);
+            riskLevels.add(riskLevel);
+            predictions.add(prediction);
+            fraudFlags.add(isFraud);
+            anomalyFlags.add(isAnomaly);
+            resolvedThresholds.add(resolvedThreshold);
+            rowLocalExplanations.add(localExplanations);
+            rowExplanationMethods.add(explanationMethod);
+            rowRuleScores.add(ruleScore);
+            rowFinalScores.add(finalScore);
 
-            if (savedScore.getId() != null) {
-                scoreRuleHitRepository.deleteByScoreId(savedScore.getId());
-            }
-            for (RuleEvaluationHit hit : ruleHits) {
+            txn.setStatus(Constant.TXN_STATUS_SCORED);
+        }
+
+        List<TxnScore> savedScores = txnScoreRepository.saveAll(scoresToSave);
+
+        List<ScoreRuleHit> allRuleHits = new ArrayList<>();
+        List<Alert> alertsToCreate = new ArrayList<>();
+        List<Integer> alertRowIndices = new ArrayList<>();
+        Long[] alertIds = new Long[count];
+
+        for (int i = 0; i < count; i++) {
+            TxnScore savedScore = savedScores.get(i);
+            for (RuleEvaluationHit hit : rowRuleHits.get(i)) {
                 ScoreRuleHit entity = new ScoreRuleHit();
                 entity.setScore(savedScore);
                 entity.setRuleCode(hit.ruleCode());
                 entity.setPoints(hit.points());
                 entity.setDetail(hit.detail());
-                scoreRuleHitRepository.save(entity);
+                allRuleHits.add(entity);
             }
 
-            txn.setStatus(Constant.TXN_STATUS_SCORED);
-            txnRepository.save(txn);
-
-            Long alertId = null;
-            if (Constant.RISK_HIGH.equals(riskLevel) || isFraud) {
-                Alert alert = alertRepository.findByScoreId(savedScore.getId())
-                        .orElseGet(() -> {
-                            Alert created = new Alert();
-                            created.setScore(savedScore);
-                            created.setStatus(Constant.ALERT_STATUS_NEW);
-                            created.setCreatedAt(now);
-                            return alertRepository.save(created);
-                        });
-                alertId = alert.getId();
+            if (Boolean.TRUE.equals(needsAlert.get(i))) {
+                Alert existingAlert = savedScore.getId() != null
+                        ? existingAlertsByScoreId.get(savedScore.getId())
+                        : null;
+                if (existingAlert != null) {
+                    alertIds[i] = existingAlert.getId();
+                } else {
+                    Alert created = new Alert();
+                    created.setScore(savedScore);
+                    created.setStatus(Constant.ALERT_STATUS_NEW);
+                    created.setCreatedAt(now);
+                    alertsToCreate.add(created);
+                    alertRowIndices.add(i);
+                }
             }
+        }
+
+        if (!allRuleHits.isEmpty()) {
+            scoreRuleHitRepository.saveAll(allRuleHits);
+        }
+        txnRepository.saveAll(savedTxns);
+
+        if (!alertsToCreate.isEmpty()) {
+            List<Alert> createdAlerts = alertRepository.saveAll(alertsToCreate);
+            for (int j = 0; j < createdAlerts.size(); j++) {
+                alertIds[alertRowIndices.get(j)] = createdAlerts.get(j).getId();
+            }
+        }
+
+        List<MlScoreResult> enrichedResults = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            Txn txn = savedTxns.get(i);
+            TxnScore savedScore = savedScores.get(i);
+            MlScoreResult raw = rawResponse.results().get(i);
 
             enrichedResults.add(new MlScoreResult(
                     raw.anomalyScore(),
                     raw.fraudProbability(),
-                    isFraud,
-                    isAnomaly,
-                    riskLevel,
-                    prediction,
-                    resolvedThreshold,
+                    fraudFlags.get(i),
+                    anomalyFlags.get(i),
+                    riskLevels.get(i),
+                    predictions.get(i),
+                    resolvedThresholds.get(i),
                     raw.topFeatures(),
-                    localExplanations,
-                    explanationMethod,
+                    rowLocalExplanations.get(i),
+                    rowExplanationMethods.get(i),
                     raw.modelVersion(),
                     txn.getId(),
                     savedScore.getId(),
-                    alertId,
-                    ruleScore,
-                    finalScore,
+                    alertIds[i],
+                    rowRuleScores.get(i),
+                    rowFinalScores.get(i),
                     savedScore.getScoredAt()
             ));
         }

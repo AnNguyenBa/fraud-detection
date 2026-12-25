@@ -27,13 +27,13 @@ public class ModelAdminController {
     private final ExperimentService experimentService;
 
     @GetMapping("/registry")
-    @PreAuthorize("hasAnyRole('QUAN_LY', 'NHAN_VIEN')")
+    @PreAuthorize("hasAnyRole('CHECKER', 'MAKER')")
     public ResponseEntity<Map<String, Object>> getRegistry() {
         return ResponseEntity.ok(mlScoringClient.getRegistry());
     }
 
     @PostMapping("/promote")
-    @PreAuthorize("hasRole('QUAN_LY')")
+    @PreAuthorize("hasRole('CHECKER')")
     public ResponseEntity<Map<String, Object>> promoteModel(
             @Valid @RequestBody ModelVersionActionRequest request
     ) {
@@ -41,7 +41,7 @@ public class ModelAdminController {
     }
 
     @PostMapping("/rollback")
-    @PreAuthorize("hasRole('QUAN_LY')")
+    @PreAuthorize("hasRole('CHECKER')")
     public ResponseEntity<Map<String, Object>> rollbackModel(
             @RequestBody(required = false) ModelVersionActionRequest request
     ) {
@@ -51,13 +51,13 @@ public class ModelAdminController {
     }
 
     @GetMapping("/ab-experiment")
-    @PreAuthorize("hasAnyRole('QUAN_LY', 'NHAN_VIEN')")
+    @PreAuthorize("hasAnyRole('CHECKER', 'MAKER')")
     public ResponseEntity<Map<String, Object>> getExperimentOverview() {
         return ResponseEntity.ok(experimentService.getExperimentOverview());
     }
 
     @PutMapping("/ab-experiment")
-    @PreAuthorize("hasRole('QUAN_LY')")
+    @PreAuthorize("hasRole('CHECKER')")
     public ResponseEntity<Map<String, Object>> updateExperiment(
             @Valid @RequestBody AbExperimentUpdateRequest request,
             Authentication authentication

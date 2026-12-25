@@ -7,6 +7,7 @@ import com.fraud.detection.backend.service.ScoringService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/scoring")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('CHECKER', 'MAKER')")
 public class ScoringController {
 
     private final ScoringService scoringService;

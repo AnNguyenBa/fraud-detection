@@ -2,10 +2,10 @@
   <div class="panel-header">
     <div>
       <span class="eyebrow">GIAO DỊCH #{{ item.result.txn_id || (index + 1) }}</span>
-      <h2>Kết quả phân tích giao dịch {{ index + 1 }}</h2>
+      <h2>Kết quả kiểm tra giao dịch {{ index + 1 }}</h2>
     </div>
     <div class="head-meta">
-      <span class="badge badge-neutral">Model: {{ item.result.model_version || '—' }}</span>
+      <span class="badge badge-neutral">Phiên bản: {{ item.result.model_version || '—' }}</span>
       <span class="badge" [class]="riskBadgeClass(item.result.risk_level)">
         {{ riskLabel(item.result.risk_level) }}
       </span>
@@ -16,30 +16,30 @@
     <div class="overview-row">
       <section class="score-panel">
         <div class="score-visual">
-          <canvas #probabilityChart aria-label="Biểu đồ xác suất gian lận"></canvas>
+          <canvas #probabilityChart aria-label="Biểu đồ nguy cơ gian lận"></canvas>
           <strong class="num">{{ formatNumber(item.result.fraud_probability) }}<small>%</small></strong>
         </div>
         <div class="score-copy">
-          <strong>Xác suất gian lận</strong>
-          <span>Đầu ra xác suất từ mô hình phân loại</span>
+          <strong>Nguy cơ gian lận</strong>
+          <span>Mức độ nghi ngờ trên thang 100%</span>
         </div>
       </section>
 
       <section class="score-panel">
         <div class="score-visual">
-          <canvas #anomalyChart aria-label="Biểu đồ điểm bất thường"></canvas>
+          <canvas #anomalyChart aria-label="Biểu đồ độ bất thường"></canvas>
           <strong class="num">{{ formatNumber(item.result.anomaly_score) }}<small>/100</small></strong>
         </div>
         <div class="score-copy">
-          <strong>Điểm bất thường</strong>
-          <span>Điểm số tương đối từ Isolation Forest</span>
+          <strong>Độ bất thường</strong>
+          <span>Mức khác biệt so với thói quen bình thường</span>
         </div>
       </section>
 
       <section class="facts-panel">
         <div class="transaction-facts">
           <div>
-            <span>Thời gian giao dịch</span>
+            <span>Mốc thời gian giao dịch</span>
             <strong class="num">{{ formatNumber(item.input.time, 0) }} giây</strong>
           </div>
           <div>
@@ -47,15 +47,15 @@
             <strong class="num">{{ formatNumber(item.input.amount) }}</strong>
           </div>
           <div>
-            <span>Phân loại &amp; Mức rủi ro</span>
+            <span>Kết luận &amp; Mức độ rủi ro</span>
             <strong>{{ predictionLabel(item.result.prediction) }} · {{ riskLabel(item.result.risk_level) }}</strong>
           </div>
           <div>
-            <span>Điểm tổng hợp &amp; Ngưỡng</span>
+            <span>Điểm tổng hợp &amp; Ngưỡng cảnh báo</span>
             <strong class="num">
               {{ item.result.final_score !== null && item.result.final_score !== undefined ? formatNumber(item.result.final_score) + '/100' : '—' }}
               @if (item.result.threshold_used !== null && item.result.threshold_used !== undefined) {
-              (thr {{ formatNumber(item.result.threshold_used, 4) }})
+              (Ngưỡng {{ formatNumber(item.result.threshold_used, 4) }})
               }
             </strong>
           </div>
@@ -77,31 +77,31 @@
     </div>
 
     <div class="explain-grid">
-      <section class="explain-panel" aria-label="Biểu đồ đóng góp SHAP cục bộ">
+      <section class="explain-panel" aria-label="Biểu đồ nguyên nhân đánh giá cho giao dịch">
         <div class="explain-head">
           <div>
-            <span class="eyebrow">GIẢI THÍCH CỤC BỘ ({{ item.result.explanation_method || 'SHAP' }})</span>
-            <h3>Đóng góp đặc trưng cho giao dịch này</h3>
-            <p>Thanh đỏ làm tăng xác suất gian lận; thanh xanh làm giảm xác suất gian lận.</p>
+            <span class="eyebrow">NGUYÊN NHÂN RIÊNG CỦA GIAO DỊCH NÀY</span>
+            <h3>Các yếu tố tác động đến kết quả</h3>
+            <p>Thanh màu đỏ làm tăng nguy cơ gian lận; thanh màu xanh giúp giao dịch an toàn hơn.</p>
           </div>
           <div class="shap-legend">
-            <span class="badge badge-danger">+ Tăng rủi ro</span>
-            <span class="badge badge-success">− Giảm rủi ro</span>
+            <span class="badge badge-danger">+ Tăng nguy cơ</span>
+            <span class="badge badge-success">− Giảm nguy cơ</span>
           </div>
         </div>
 
         @if (sortedLocalExplanations().length) {
         <div class="explain-chart">
-          <canvas #localShapChart aria-label="Biểu đồ đóng góp SHAP cục bộ"></canvas>
+          <canvas #localShapChart aria-label="Biểu đồ nguyên nhân riêng của giao dịch"></canvas>
         </div>
         <div class="table-wrap shap-table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Đặc trưng</th>
-                <th class="num">Giá trị đầu vào</th>
-                <th class="num">Đóng góp SHAP</th>
-                <th>Tác động</th>
+                <th>Chỉ số</th>
+                <th class="num">Giá trị đo được</th>
+                <th class="num">Mức tác động</th>
+                <th>Ý nghĩa</th>
               </tr>
             </thead>
             <tbody>
@@ -114,7 +114,7 @@
                 </td>
                 <td>
                   <span class="badge" [class]="exp.shap_value >= 0 ? 'badge-danger' : 'badge-success'">
-                    {{ exp.shap_value >= 0 ? 'Tăng rủi ro' : 'Giảm rủi ro' }}
+                    {{ exp.shap_value >= 0 ? 'Tăng nguy cơ' : 'Giảm nguy cơ' }}
                   </span>
                 </td>
               </tr>
@@ -123,32 +123,32 @@
           </table>
         </div>
         } @else {
-        <p class="no-feature-data">Chưa có dữ liệu giải thích SHAP cục bộ cho giao dịch này.</p>
+        <p class="no-feature-data">Chưa có dữ liệu giải thích chi tiết cho giao dịch này.</p>
         }
       </section>
 
-      <section class="explain-panel" aria-label="Mức độ quan trọng toàn cục">
+      <section class="explain-panel" aria-label="Các yếu tố quan trọng chung trên toàn hệ thống">
         <div class="explain-head">
           <div>
-            <span class="eyebrow">TOÀN MÔ HÌNH (GLOBAL IMPORTANCE)</span>
-            <h3>Các yếu tố quan trọng nhất của mô hình</h3>
-            <p>Áp dụng chung trên toàn bộ tập huấn luyện — tách biệt với giải thích cục bộ từng giao dịch.</p>
+            <span class="eyebrow">XU HƯỚNG CHUNG TOÀN HỆ THỐNG</span>
+            <h3>Các chỉ số thường gây rủi ro nhất</h3>
+            <p>Thể hiện mức độ quan trọng chung trên toàn bộ dữ liệu — không phản ánh riêng cho từng giao dịch.</p>
           </div>
-          <span class="badge badge-info">Global</span>
+          <span class="badge badge-info">Chung</span>
         </div>
 
         @if (item.result.top_features.length) {
         <div class="explain-chart">
-          <canvas #featuresChart aria-label="Biểu đồ mức độ quan trọng toàn cục của đặc trưng"></canvas>
+          <canvas #featuresChart aria-label="Biểu đồ các chỉ số quan trọng chung"></canvas>
         </div>
         } @else {
-        <p class="no-feature-data">Máy chủ không trả về dữ liệu mức độ quan trọng toàn cục.</p>
+        <p class="no-feature-data">Chưa có dữ liệu thống kê yếu tố chung.</p>
         }
       </section>
     </div>
 
     <details class="input-details">
-      <summary>Xem dữ liệu đầu vào <span>V1–V28</span></summary>
+      <summary>Xem 28 chỉ số đầu vào <span>V1–V28</span></summary>
       <div class="input-grid">
         @for (entry of featureEntries(); track entry[0]) {
         <div>

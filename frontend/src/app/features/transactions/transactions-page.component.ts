@@ -219,10 +219,23 @@ export class TransactionsPageComponent implements OnInit {
       ([a], [b]) => Number(a.slice(1)) - Number(b.slice(1))
     );
     return [
-      { label: 'Nhóm V1 – V7', entries: sorted.slice(0, 7) },
-      { label: 'Nhóm V8 – V14', entries: sorted.slice(7, 14) },
-      { label: 'Nhóm V15 – V21', entries: sorted.slice(14, 21) },
-      { label: 'Nhóm V22 – V28', entries: sorted.slice(21, 28) }
+      { label: 'Nhóm chỉ số V1 – V7', entries: sorted.slice(0, 7) },
+      { label: 'Nhóm chỉ số V8 – V14', entries: sorted.slice(7, 14) },
+      { label: 'Nhóm chỉ số V15 – V21', entries: sorted.slice(14, 21) },
+      { label: 'Nhóm chỉ số V22 – V28', entries: sorted.slice(21, 28) }
     ].filter((g) => g.entries.length > 0);
+  }
+
+  sourceLabel(source: string): string {
+    switch (source) {
+      case 'REALTIME':
+        return 'Trực tuyến';
+      case 'ORACLE':
+        return 'Hệ thống lõi';
+      case 'CSV':
+        return 'Tải từ tệp';
+      default:
+        return source || '—';
+    }
   }
 }

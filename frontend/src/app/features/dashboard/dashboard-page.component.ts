@@ -111,6 +111,19 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     }
   }
 
+  sourceLabel(source: string): string {
+    switch (source) {
+      case 'REALTIME':
+        return 'Trực tuyến';
+      case 'ORACLE':
+        return 'Hệ thống lõi';
+      case 'CSV':
+        return 'Tải từ tệp';
+      default:
+        return source || '—';
+    }
+  }
+
   loadDashboard(silent = false): void {
     if (!silent) {
       this.loading.set(true);
@@ -160,13 +173,13 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
             labels: summary.timeSeries.map((point) => point.label),
             datasets: [
               {
-                label: 'Giao dịch bình thường (giao dịch)',
+                label: 'Giao dịch an toàn',
                 data: summary.timeSeries.map((point) => point.normalTransactions),
                 backgroundColor: '#1b5299',
                 borderRadius: 2
               },
               {
-                label: 'Giao dịch gian lận (giao dịch)',
+                label: 'Giao dịch rủi ro cao',
                 data: summary.timeSeries.map((point) => point.fraudTransactions),
                 backgroundColor: '#b91c1c',
                 borderRadius: 2
@@ -177,13 +190,13 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-              legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+              legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12 } } }
             },
             scales: {
               x: {
                 stacked: true,
                 grid: { display: false },
-                title: { display: true, text: 'Khung thời gian (Time Bucket)', color: '#526277', font: { size: 11 } }
+                title: { display: true, text: 'Khung giờ giao dịch', color: '#475569', font: { size: 12 } }
               },
               y: {
                 stacked: true,
@@ -204,7 +217,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
         new Chart(this.distributionCanvas.nativeElement, {
           type: 'doughnut',
           data: {
-            labels: ['An toàn (THẤP)', 'Nghi ngờ (TRUNG BÌNH)', 'Gian lận / Rủi ro cao (CAO)'],
+            labels: ['An toàn', 'Cần lưu ý', 'Rủi ro cao'],
             datasets: [
               {
                 data: [
