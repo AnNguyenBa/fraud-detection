@@ -7,9 +7,11 @@ import com.fraud.detection.backend.model.dto.response.AlertReviewResponse;
 import com.fraud.detection.backend.model.entity.Alert;
 import com.fraud.detection.backend.model.entity.AlertReview;
 import com.fraud.detection.backend.model.entity.AppUser;
+import com.fraud.detection.backend.model.entity.Txn;
 import com.fraud.detection.backend.repository.AlertRepository;
 import com.fraud.detection.backend.repository.AlertReviewRepository;
 import com.fraud.detection.backend.repository.AppUserRepository;
+import com.fraud.detection.backend.repository.TxnRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +39,7 @@ public class ReviewService {
     private final AlertRepository alertRepository;
     private final AlertReviewRepository alertReviewRepository;
     private final AppUserRepository appUserRepository;
+    private final TxnRepository txnRepository;
     private final TransactionService transactionService;
 
     @Transactional(readOnly = true)
@@ -72,6 +75,8 @@ public class ReviewService {
         alert.setStatus(nextStatus);
         alertRepository.save(alert);
 
+        syncTransactionGroundTruthLabel(alert, verdict);
+
         AlertReview review = new AlertReview();
         review.setAlert(alert);
         review.setReviewer(reviewer);
@@ -97,5 +102,34 @@ public class ReviewService {
             return Constant.ALERT_STATUS_REVIEWING;
         }
         return Constant.ALERT_STATUS_CLOSED;
+    }
+
+    /**
+     * Feedback loop: đồng bộ kết luận rà soát của cán bộ thành nhãn ground truth (CLASS_LABEL)
+     * cho giao dịch gốc trong Oracle để trang Monitoring tính Precision/Recall/F1 thực tế.
+     */
+    private void syncTransactionGroundTruthLabel(Alert alert, String verdict) {
+        if (alert.getScore() == null || alert.getScore().getTxn() == null) {
+            return;
+        }
+        Integer label = resolveGroundTruthLabel(verdict);
+        if (label == null) {
+            return;
+        }
+        Txn txn = alert.getScore().getTxn();
+        if (!label.equals(txn.getClassLabel())) {
+            txn.setClassLabel(label);
+            txnRepository.save(txn);
+        }
+    }
+
+    private Integer resolveGroundTruthLabel(String verdict) {
+        if (Constant.VERDICT_FRAUD.equals(verdict)) {
+            return 1;
+        }
+        if (Constant.VERDICT_NORMAL.equals(verdict)) {
+            return 0;
+        }
+        return null;
     }
 }

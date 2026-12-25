@@ -6,18 +6,28 @@ import {
   BarElement,
   CategoryScale,
   Chart,
-  LinearScale,
+  DoughnutController,
   Legend,
+  LinearScale,
   Tooltip
 } from 'chart.js';
-import { ScoredTransaction } from '../../core/api.models';
+import { LocalExplanationFeature, ScoredTransaction } from '../../core/api.models';
 import {
   predictionLabel,
   riskBadgeClass,
   riskLabel
 } from '../../core/formatters';
 
-Chart.register(ArcElement, BarController, BarElement, CategoryScale, LinearScale, Legend, Tooltip);
+Chart.register(
+  ArcElement,
+  BarController,
+  BarElement,
+  CategoryScale,
+  DoughnutController,
+  Legend,
+  LinearScale,
+  Tooltip
+);
 
 @Component({
   selector: 'app-score-visualization',
@@ -31,6 +41,7 @@ export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
   @Input({ required: true }) index = 0;
   @ViewChild('probabilityChart') probabilityCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('anomalyChart') anomalyCanvas?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('localShapChart') localShapCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('featuresChart') featuresCanvas?: ElementRef<HTMLCanvasElement>;
 
   readonly riskLabel = riskLabel;
@@ -40,8 +51,9 @@ export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
   private readonly charts: Chart[] = [];
 
   ngAfterViewInit(): void {
-    this.createGauge(this.probabilityCanvas, this.item.result.fraud_probability, '#c34b55');
-    this.createGauge(this.anomalyCanvas, this.item.result.anomaly_score, '#d29a3d');
+    this.createGauge(this.probabilityCanvas, this.item.result.fraud_probability, '#b91c1c');
+    this.createGauge(this.anomalyCanvas, this.item.result.anomaly_score, '#b45309');
+    this.createLocalShapChart();
     this.createFeatureChart();
   }
 
@@ -58,6 +70,11 @@ export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
           maximumFractionDigits: digits
         }).format(value)
       : '—';
+  }
+
+  sortedLocalExplanations(): LocalExplanationFeature[] {
+    const items = this.item.result.local_explanations ?? [];
+    return [...items].sort((a, b) => Math.abs(b.shap_value) - Math.abs(a.shap_value));
   }
 
   featureEntries(): Array<[string, number]> {
@@ -84,7 +101,7 @@ export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
           datasets: [
             {
               data: [value, 100 - value],
-              backgroundColor: [color, '#edf1f5'],
+              backgroundColor: [color, '#e6ebf1'],
               borderWidth: 0,
               hoverOffset: 0
             }
@@ -93,8 +110,63 @@ export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: '79%',
+          cutout: '78%',
           plugins: { legend: { display: false }, tooltip: { enabled: false } }
+        }
+      })
+    );
+  }
+
+  private createLocalShapChart(): void {
+    const canvas = this.localShapCanvas;
+    const explanations = this.sortedLocalExplanations();
+    if (!canvas || !explanations.length) {
+      return;
+    }
+
+    this.charts.push(
+      new Chart(canvas.nativeElement, {
+        type: 'bar',
+        data: {
+          labels: explanations.map((exp) => exp.feature.toUpperCase()),
+          datasets: [
+            {
+              label: 'SHAP Value',
+              data: explanations.map((exp) => exp.shap_value),
+              backgroundColor: explanations.map((exp) =>
+                exp.shap_value >= 0 ? '#b91c1c' : '#157347'
+              ),
+              borderRadius: 2,
+              barThickness: 14
+            }
+          ]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const exp = explanations[ctx.dataIndex];
+                  const sign = exp.shap_value >= 0 ? '+' : '';
+                  return `SHAP: ${sign}${this.formatNumber(exp.shap_value, 4)} (Giá trị: ${this.formatNumber(exp.value, 4)})`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: '#e6ebf1' },
+              ticks: { color: '#526277' }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { color: '#0f172a', font: { weight: 600 } }
+            }
+          }
         }
       })
     );
@@ -114,9 +186,10 @@ export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
           labels: features.map((feature) => feature.feature.toUpperCase()),
           datasets: [
             {
+              label: 'Global Importance',
               data: features.map((feature) => feature.importance),
-              backgroundColor: '#5e84ad',
-              borderRadius: 4,
+              backgroundColor: '#1b5299',
+              borderRadius: 2,
               barThickness: 13
             }
           ]
@@ -127,8 +200,8 @@ export class ScoreVisualizationComponent implements AfterViewInit, OnDestroy {
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { beginAtZero: true, grid: { color: '#edf1f5' }, ticks: { color: '#8794a2' } },
-            y: { grid: { display: false }, ticks: { color: '#506275', font: { weight: 600 } } }
+            x: { beginAtZero: true, grid: { color: '#e6ebf1' }, ticks: { color: '#526277' } },
+            y: { grid: { display: false }, ticks: { color: '#0f172a', font: { weight: 600 } } }
           }
         }
       })

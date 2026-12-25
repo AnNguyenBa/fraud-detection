@@ -27,11 +27,29 @@ import {
 } from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
 import { DashboardService } from '../../core/dashboard.service';
-import { formatInteger, formatNumber, formatPercent } from '../../core/formatters';
+import {
+  formatDateTime,
+  formatInteger,
+  formatNumber,
+  formatPercent
+} from '../../core/formatters';
 import { httpErrorMessage } from '../../core/http-error-message';
 import { ModelPlatformService } from '../../core/model-platform.service';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Legend, Tooltip);
+
+export interface PendingModelAction {
+  type: 'promote' | 'rollback';
+  targetVersion: string;
+  currentActive: string | null;
+}
+
+export interface RegistryHistoryItem {
+  action: string;
+  transition: string;
+  reason: string;
+  timestamp: string;
+}
 
 @Component({
   selector: 'app-models-page',
@@ -56,6 +74,10 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
   readonly registry = signal<ModelRegistryResponse | null>(null);
   readonly experiment = signal<AbExperimentOverview | null>(null);
   readonly isManager = signal(false);
+  readonly lastUpdatedAt = signal<string | null>(null);
+  readonly pendingAction = signal<PendingModelAction | null>(null);
+
+  actionReason = '';
 
   abControl = 'v1';
   abCandidate = 'v2';
@@ -66,6 +88,7 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
   readonly formatInteger = formatInteger;
   readonly formatNumber = formatNumber;
   readonly formatPercent = formatPercent;
+  readonly formatDateTime = formatDateTime;
 
   private charts: Chart[] = [];
 
@@ -97,6 +120,7 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
           this.metrics.set(metrics);
           this.registry.set(registry);
           this.experiment.set(experiment);
+          this.lastUpdatedAt.set(new Date().toISOString());
 
           this.abControl = experiment.experiment.controlVersion;
           this.abCandidate = experiment.experiment.candidateVersion;
@@ -118,6 +142,36 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
     return Object.values(reg.versions);
   }
 
+  registryHistory(): RegistryHistoryItem[] {
+    const history = this.registry()?.history ?? [];
+    return [...history].reverse().map((entry) => {
+      const action = String(entry['action'] ?? '—');
+      const fromVersion = entry['from_version'] ? String(entry['from_version']) : null;
+      const toVersion = entry['to_version'] ? String(entry['to_version']) : null;
+      const singleVersion = entry['version'] ? String(entry['version']) : null;
+      const transition =
+        fromVersion || toVersion
+          ? `${fromVersion ?? '—'} → ${toVersion ?? '—'}`
+          : (singleVersion ?? '—');
+      const reason = String(entry['reason'] ?? entry['notes'] ?? '—');
+      const timestamp = entry['timestamp_utc'] ? String(entry['timestamp_utc']) : '';
+
+      return { action, transition, reason, timestamp };
+    });
+  }
+
+  historyActionBadgeClass(action: string): string {
+    switch (action) {
+      case 'PROMOTE':
+      case 'REGISTER_AND_PROMOTE':
+        return 'badge-success';
+      case 'ROLLBACK':
+        return 'badge-warning';
+      default:
+        return 'badge-info';
+    }
+  }
+
   comparisonEntries(): ModelComparisonEntry[] {
     const comp = this.metrics()?.model_comparison;
     if (!comp?.models) {
@@ -126,34 +180,74 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
     return Object.values(comp.models);
   }
 
-  promote(version: string): void {
-    this.actionLoading.set(true);
-    this.actionMessage.set('');
-    this.errorMessage.set('');
-
-    this.platformService
-      .promoteModel(version, 'Promoted from Model Management console')
-      .pipe(finalize(() => this.actionLoading.set(false)))
-      .subscribe({
-        next: () => {
-          this.actionMessage.set(`Đã kích hoạt phiên bản ${version} làm mô hình chính.`);
-          this.loadAll();
-        },
-        error: (error: unknown) => this.errorMessage.set(httpErrorMessage(error))
-      });
+  openPromoteModal(version: string): void {
+    if (!this.isManager()) {
+      return;
+    }
+    this.actionReason = '';
+    this.pendingAction.set({
+      type: 'promote',
+      targetVersion: version,
+      currentActive: this.registry()?.active_version ?? null
+    });
   }
 
-  rollback(): void {
+  openRollbackModal(): void {
+    const previous = this.registry()?.previous_version;
+    if (!this.isManager() || !previous) {
+      return;
+    }
+    this.actionReason = '';
+    this.pendingAction.set({
+      type: 'rollback',
+      targetVersion: previous,
+      currentActive: this.registry()?.active_version ?? null
+    });
+  }
+
+  cancelModal(): void {
+    this.pendingAction.set(null);
+    this.actionReason = '';
+  }
+
+  confirmModalAction(): void {
+    const action = this.pendingAction();
+    if (!action || !this.isManager()) {
+      return;
+    }
+
+    const reason =
+      this.actionReason.trim() ||
+      (action.type === 'promote'
+        ? 'Promoted from Model Management console'
+        : 'Rollback from Model Management console');
+
     this.actionLoading.set(true);
     this.actionMessage.set('');
     this.errorMessage.set('');
 
-    this.platformService
-      .rollbackModel(undefined, 'Rollback from Model Management console')
-      .pipe(finalize(() => this.actionLoading.set(false)))
+    const request$ =
+      action.type === 'promote'
+        ? this.platformService.promoteModel(action.targetVersion, reason)
+        : this.platformService.rollbackModel(undefined, reason);
+
+    request$
+      .pipe(
+        finalize(() => {
+          this.actionLoading.set(false);
+          this.pendingAction.set(null);
+          this.actionReason = '';
+        })
+      )
       .subscribe({
         next: (reg) => {
-          this.actionMessage.set(`Đã rollback về phiên bản ${reg.active_version}.`);
+          if (action.type === 'promote') {
+            this.actionMessage.set(
+              `Đã kích hoạt phiên bản ${action.targetVersion} làm mô hình chính.`
+            );
+          } else {
+            this.actionMessage.set(`Đã rollback về phiên bản ${reg.active_version}.`);
+          }
           this.loadAll();
         },
         error: (error: unknown) => this.errorMessage.set(httpErrorMessage(error))
@@ -161,6 +255,9 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
   }
 
   saveAbConfig(): void {
+    if (!this.isManager()) {
+      return;
+    }
     this.actionLoading.set(true);
     this.actionMessage.set('');
     this.errorMessage.set('');
@@ -204,20 +301,20 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
               {
                 label: 'Test PR-AUC (%)',
                 data: compModels.map((m) => m.test_metrics.pr_auc * 100),
-                backgroundColor: '#205da8',
-                borderRadius: 4
+                backgroundColor: '#1b5299',
+                borderRadius: 2
               },
               {
                 label: 'Test F1-score (%)',
                 data: compModels.map((m) => m.test_metrics.f1_score * 100),
-                backgroundColor: '#238263',
-                borderRadius: 4
+                backgroundColor: '#157347',
+                borderRadius: 2
               },
               {
                 label: 'Test ROC-AUC (%)',
                 data: compModels.map((m) => m.test_metrics.roc_auc * 100),
-                backgroundColor: '#bc7b19',
-                borderRadius: 4
+                backgroundColor: '#b45309',
+                borderRadius: 2
               }
             ]
           },
@@ -226,7 +323,13 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
             maintainAspectRatio: false,
             plugins: { legend: { position: 'bottom' } },
             scales: {
-              y: { beginAtZero: true, max: 100, ticks: { callback: (v) => `${v}%` } }
+              x: { grid: { display: false } },
+              y: {
+                beginAtZero: true,
+                max: 100,
+                grid: { color: '#e6ebf1' },
+                ticks: { callback: (v) => `${v}%` }
+              }
             }
           }
         })
@@ -238,13 +341,13 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
         new Chart(this.importanceCanvas.nativeElement, {
           type: 'bar',
           data: {
-            labels: data.feature_importances.map((f) => f.feature),
+            labels: data.feature_importances.map((f) => f.feature.toUpperCase()),
             datasets: [
               {
-                label: 'Feature Importance',
+                label: 'Global Feature Importance',
                 data: data.feature_importances.map((f) => f.importance),
-                backgroundColor: '#3b82b6',
-                borderRadius: 4
+                backgroundColor: '#13294b',
+                borderRadius: 2
               }
             ]
           },
@@ -253,7 +356,10 @@ export class ModelsPageComponent implements OnInit, OnDestroy {
             responsive: true,
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
-            scales: { x: { beginAtZero: true } }
+            scales: {
+              x: { beginAtZero: true, grid: { color: '#e6ebf1' } },
+              y: { grid: { display: false } }
+            }
           }
         })
       );

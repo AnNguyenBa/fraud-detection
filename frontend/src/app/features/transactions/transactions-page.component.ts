@@ -7,6 +7,7 @@ import {
   TransactionDetail,
   TransactionSummary
 } from '../../core/api.models';
+import { csvTimestampSuffix, downloadCsvFile } from '../../core/csv-export';
 import {
   alertStatusBadgeClass,
   alertStatusLabel,
@@ -22,6 +23,11 @@ import {
 import { httpErrorMessage } from '../../core/http-error-message';
 import { TransactionService } from '../../core/transaction.service';
 
+interface FeatureGroup {
+  label: string;
+  entries: Array<[string, number]>;
+}
+
 @Component({
   selector: 'app-transactions-page',
   standalone: true,
@@ -33,6 +39,7 @@ export class TransactionsPageComponent implements OnInit {
   private readonly transactionService = inject(TransactionService);
 
   readonly loading = signal(false);
+  readonly exporting = signal(false);
   readonly detailLoading = signal(false);
   readonly scoringId = signal<number | null>(null);
   readonly errorMessage = signal('');
@@ -117,6 +124,64 @@ export class TransactionsPageComponent implements OnInit {
       });
   }
 
+  exportCsv(): void {
+    this.exporting.set(true);
+    this.errorMessage.set('');
+
+    this.transactionService
+      .list({
+        page: 0,
+        size: 100,
+        sortBy: this.sortBy,
+        sortDir: this.sortDir,
+        status: this.statusFilter || undefined,
+        riskLevel: this.riskFilter || undefined,
+        source: this.sourceFilter || undefined,
+        search: this.search || undefined
+      })
+      .pipe(finalize(() => this.exporting.set(false)))
+      .subscribe({
+        next: (response) => {
+          const headers = [
+            'Transaction ID',
+            'Source',
+            'Source Transaction ID',
+            'Amount',
+            'Time (s)',
+            'Created At',
+            'Status',
+            'Fraud Probability (%)',
+            'Anomaly Score',
+            'Final Score',
+            'Risk Level',
+            'Prediction',
+            'Model Version',
+            'Alert ID',
+            'Alert Status'
+          ];
+          const rows = (response.items ?? []).map((item) => [
+            item.id,
+            item.source,
+            item.sourceTransactionId ?? '',
+            item.amount,
+            item.timeSec,
+            item.createdAt,
+            this.txnStatusLabel(item.status),
+            item.latestScore?.fraudProbability ?? '',
+            item.latestScore?.anomalyScore ?? '',
+            item.latestScore?.finalScore ?? '',
+            item.latestScore ? this.riskLabel(item.latestScore.riskLevel) : '',
+            item.latestScore?.prediction ?? '',
+            item.latestScore?.modelVersion ?? '',
+            item.alertId ?? '',
+            item.alertStatus ? this.alertStatusLabel(item.alertStatus) : ''
+          ]);
+          downloadCsvFile(`giao-dich-${csvTimestampSuffix()}.csv`, headers, rows);
+        },
+        error: (error: unknown) => this.errorMessage.set(httpErrorMessage(error))
+      });
+  }
+
   openDetail(id: number): void {
     this.detailLoading.set(true);
     this.detailError.set('');
@@ -149,9 +214,15 @@ export class TransactionsPageComponent implements OnInit {
       });
   }
 
-  featureEntries(features: Record<string, number>): Array<[string, number]> {
-    return Object.entries(features).sort(
+  groupedFeatures(features: Record<string, number>): FeatureGroup[] {
+    const sorted = Object.entries(features).sort(
       ([a], [b]) => Number(a.slice(1)) - Number(b.slice(1))
     );
+    return [
+      { label: 'Nhóm V1 – V7', entries: sorted.slice(0, 7) },
+      { label: 'Nhóm V8 – V14', entries: sorted.slice(7, 14) },
+      { label: 'Nhóm V15 – V21', entries: sorted.slice(14, 21) },
+      { label: 'Nhóm V22 – V28', entries: sorted.slice(21, 28) }
+    ].filter((g) => g.entries.length > 0);
   }
 }

@@ -3,22 +3,41 @@ import {
   FormArray,
   FormControl,
   FormGroup,
+  FormsModule,
   ReactiveFormsModule,
   Validators
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
-import { ScoringService } from '../../core/scoring.service';
-import { ScoringResultStore } from '../../core/scoring-result.store';
 import { ScoreRequest, ScoringTransaction } from '../../core/api.models';
+import {
+  formatDateTime,
+  formatNumber,
+  predictionLabel,
+  riskBadgeClass,
+  riskLabel
+} from '../../core/formatters';
 import { httpErrorMessage } from '../../core/http-error-message';
+import { LiveStreamService, StreamScenario } from '../../core/live-stream.service';
+import { ScoringResultStore } from '../../core/scoring-result.store';
+import { ScoringService } from '../../core/scoring.service';
+import {
+  MAX_BATCH_TRANSACTIONS,
+  downloadSampleScoringCsv,
+  parseTransactionFile
+} from '../../core/transaction-file-parser';
 
 type TransactionForm = FormGroup<Record<string, FormControl<number | null>>>;
+
+interface FeatureGroupDef {
+  title: string;
+  keys: string[];
+}
 
 @Component({
   selector: 'app-scoring-page',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [FormsModule, ReactiveFormsModule, RouterLink],
   templateUrl: './scoring-page.component.html',
   styleUrl: './scoring-page.component.scss'
 })
@@ -26,12 +45,31 @@ export class ScoringPageComponent {
   private readonly scoring = inject(ScoringService);
   private readonly resultStore = inject(ScoringResultStore);
   private readonly router = inject(Router);
+  readonly liveStream = inject(LiveStreamService);
+
+  readonly formatDateTime = formatDateTime;
+  readonly formatNumber = formatNumber;
+  readonly riskLabel = riskLabel;
+  readonly riskBadgeClass = riskBadgeClass;
+  readonly predictionLabel = predictionLabel;
 
   readonly featureKeys = Array.from({ length: 28 }, (_, index) => `v${index + 1}`);
+  readonly featureGroups: FeatureGroupDef[] = [
+    { title: 'Nhóm V1 – V7', keys: this.featureKeys.slice(0, 7) },
+    { title: 'Nhóm V8 – V14', keys: this.featureKeys.slice(7, 14) },
+    { title: 'Nhóm V15 – V21', keys: this.featureKeys.slice(14, 21) },
+    { title: 'Nhóm V22 – V28', keys: this.featureKeys.slice(21, 28) }
+  ];
+
   readonly transactions = new FormArray<TransactionForm>([this.createTransaction()]);
   readonly form = new FormGroup({ transactions: this.transactions });
   readonly loading = signal(false);
+  readonly statusMessage = signal('');
   readonly errorMessage = signal('');
+  readonly uploadDragging = signal(false);
+  readonly uploadSuccess = signal('');
+  readonly uploadError = signal('');
+  readonly uploadFileName = signal('');
 
   addTransaction(): void {
     if (this.transactions.length < 1000) {
@@ -58,13 +96,127 @@ export class ScoringPageComponent {
       patch[feature] = 0.1;
     }
     group.patchValue(patch);
+    group.markAsDirty();
+  }
+
+  filledFeatureCount(index: number): number {
+    const group = this.transactions.at(index);
+    if (!group) {
+      return 0;
+    }
+    return this.featureKeys.filter((k) => {
+      const v = group.controls[k]?.value;
+      return typeof v === 'number' && Number.isFinite(v);
+    }).length;
+  }
+
+  hasFieldError(group: TransactionForm, controlName: string): boolean {
+    const control = group.controls[controlName];
+    return Boolean(control && control.touched && control.invalid);
+  }
+
+  toggleStream(): void {
+    if (this.liveStream.running()) {
+      this.liveStream.stop();
+    } else {
+      this.liveStream.start();
+    }
+  }
+
+  onScenarioChange(scenario: StreamScenario): void {
+    this.liveStream.setScenario(scenario);
+  }
+
+  onIntervalChange(value: number): void {
+    this.liveStream.setIntervalMs(Number(value));
+  }
+
+  downloadSampleCsv(): void {
+    downloadSampleScoringCsv();
+  }
+
+  onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    const file = input?.files?.[0];
+    if (file) {
+      void this.applyUploadedFile(file);
+    }
+    if (input) {
+      input.value = '';
+    }
+  }
+
+  onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.uploadDragging.set(true);
+  }
+
+  onDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    this.uploadDragging.set(false);
+  }
+
+  onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.uploadDragging.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+      void this.applyUploadedFile(file);
+    }
+  }
+
+  private async applyUploadedFile(file: File): Promise<void> {
+    this.uploadError.set('');
+    this.uploadSuccess.set('');
+    this.errorMessage.set('');
+
+    if (file.size > 5 * 1024 * 1024) {
+      this.uploadError.set('Tệp vượt quá dung lượng tối đa 5 MB.');
+      return;
+    }
+
+    try {
+      const content = await file.text();
+      const parsed = parseTransactionFile(file.name, content);
+      const isInitialEmptyRow =
+        this.transactions.length === 1 &&
+        this.transactions.at(0).pristine &&
+        this.filledFeatureCount(0) === 0 &&
+        this.transactions.at(0).controls['time'].value === null &&
+        this.transactions.at(0).controls['amount'].value === null;
+
+      if (isInitialEmptyRow) {
+        this.transactions.clear();
+      } else if (this.transactions.length + parsed.transactions.length > MAX_BATCH_TRANSACTIONS) {
+        this.uploadError.set(
+          `Tổng số giao dịch sau khi thêm (${this.transactions.length + parsed.transactions.length}) vượt quá giới hạn ${MAX_BATCH_TRANSACTIONS} giao dịch/lô.`
+        );
+        return;
+      }
+
+      for (const txn of parsed.transactions) {
+        this.transactions.push(this.createTransaction(txn));
+      }
+
+      this.uploadFileName.set(file.name);
+      this.uploadSuccess.set(
+        `Đã nạp ${parsed.transactions.length} giao dịch từ tệp "${file.name}". Kiểm tra danh sách bên dưới và nhấn "Gửi chấm điểm".`
+      );
+    } catch (error: unknown) {
+      this.uploadError.set(
+        error instanceof Error ? error.message : 'Không thể đọc dữ liệu từ tệp đã chọn.'
+      );
+    }
   }
 
   submit(): void {
     this.errorMessage.set('');
+    this.statusMessage.set('');
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.errorMessage.set('Vui lòng nhập đầy đủ thông tin cho từng giao dịch.');
+      this.errorMessage.set(
+        'Dữ liệu chưa hợp lệ: Vui lòng nhập đầy đủ Time (>= 0), Amount (>= 0) và đủ 28 đặc trưng V1–V28 cho từng giao dịch.'
+      );
       return;
     }
 
@@ -83,9 +235,18 @@ export class ScoringPageComponent {
     }
 
     this.loading.set(true);
+    this.statusMessage.set(
+      `Đang gửi ${request.transactions.length} giao dịch vào hệ thống chấm điểm rủi ro…`
+    );
+
     this.scoring
       .score(request)
-      .pipe(finalize(() => this.loading.set(false)))
+      .pipe(
+        finalize(() => {
+          this.loading.set(false);
+          this.statusMessage.set('');
+        })
+      )
       .subscribe({
         next: (response) => {
           if (
@@ -110,20 +271,23 @@ export class ScoringPageComponent {
       });
   }
 
-  private createTransaction(): TransactionForm {
+  private createTransaction(initial?: ScoringTransaction): TransactionForm {
     const controls: Record<string, FormControl<number | null>> = {
-      time: new FormControl<number | null>(null, {
+      time: new FormControl<number | null>(initial ? initial.time : null, {
         validators: [Validators.required, Validators.min(0)]
       }),
-      amount: new FormControl<number | null>(null, {
+      amount: new FormControl<number | null>(initial ? initial.amount : null, {
         validators: [Validators.required, Validators.min(0)]
       })
     };
 
     for (const feature of this.featureKeys) {
-      controls[feature] = new FormControl<number | null>(null, {
-        validators: [Validators.required]
-      });
+      controls[feature] = new FormControl<number | null>(
+        initial && typeof initial[feature] === 'number' ? initial[feature] : null,
+        {
+          validators: [Validators.required]
+        }
+      );
     }
 
     return new FormGroup(controls);
@@ -146,9 +310,9 @@ export class ScoringPageComponent {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
       const fieldLabel =
         field === 'time'
-          ? 'Thời gian giao dịch'
+          ? 'Thời gian giao dịch (Time)'
           : field === 'amount'
-            ? 'Số tiền giao dịch'
+            ? 'Số tiền giao dịch (Amount)'
             : field.toUpperCase();
       throw new Error(`${fieldLabel} phải là số hữu hạn.`);
     }

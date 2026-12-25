@@ -1,14 +1,21 @@
 <section class="page-heading">
   <div>
-    <span class="eyebrow">QUẢN LÝ RỦI RO</span>
-    <h1>Tổng quan giám sát</h1>
-    <p>Số liệu tổng hợp trực tiếp từ cơ sở dữ liệu giao dịch và kết quả chấm điểm ML.</p>
+    <span class="eyebrow">GIÁM SÁT HỆ THỐNG</span>
+    <h1>Tổng quan giám sát giao dịch</h1>
+    <p>Tổng hợp chỉ số rủi ro giao dịch, trạng thái cảnh báo và diễn biến bất thường theo thời gian.</p>
   </div>
   <div class="heading-actions">
-    <button class="button button-secondary" type="button" (click)="loadDashboard()" [disabled]="loading()">
-      ↻ Làm mới
+    @if (lastUpdatedAt()) {
+    <span class="timestamp-meta">Cập nhật: {{ formatDateTime(lastUpdatedAt()) }}</span>
+    }
+    <button class="button" [class.button-secondary]="!liveStream.running()"
+      [class.button-danger]="liveStream.running()" type="button" (click)="toggleLiveStream()">
+      {{ liveStream.running() ? 'Dừng luồng mô phỏng (' + liveStream.totalSent() + ')' : 'Mô phỏng luồng giao dịch' }}
     </button>
-    <a class="button button-primary" routerLink="/scoring"><span>＋</span> Chấm điểm giao dịch</a>
+    <button class="button button-secondary" type="button" (click)="loadDashboard()" [disabled]="loading()">
+      {{ loading() ? 'Đang tải…' : 'Làm mới dữ liệu' }}
+    </button>
+    <a class="button button-primary" routerLink="/scoring">Chấm điểm giao dịch</a>
   </div>
 </section>
 
@@ -20,138 +27,179 @@
 
 @if (loading() && !summary()) {
 <section class="panel empty-state">
-  <strong>Đang tải thống kê hệ thống…</strong>
-  <p>Vui lòng chờ trong giây lát.</p>
+  <strong>Đang truy xuất dữ liệu giám sát từ máy chủ…</strong>
 </section>
 } @else if (summary(); as data) {
-<section class="metrics-grid" aria-label="Chỉ số tổng quan">
-  <article class="panel metric-card">
-    <div class="metric-head"><span>Tổng số giao dịch</span><span class="metric-mark">#</span></div>
-    <strong class="metric-value">{{ formatInteger(data.totalTransactions) }}</strong>
-    <small>Đã chấm: {{ formatInteger(data.transactionsByStatus['DA_CHAM'] || 0) }} · Chờ: {{ formatInteger(data.pendingTransactions) }}</small>
-  </article>
 
-  <article class="panel metric-card">
-    <div class="metric-head"><span>Giao dịch bình thường</span><span class="metric-mark mark-safe">✓</span></div>
-    <strong class="metric-value value-safe">{{ formatInteger(data.normalTransactions) }}</strong>
-    <small>Mức rủi ro THẤP</small>
-  </article>
-
-  <article class="panel metric-card">
-    <div class="metric-head"><span>Giao dịch nghi ngờ</span><span class="metric-mark mark-warn">!</span></div>
-    <strong class="metric-value value-warn">{{ formatInteger(data.suspiciousTransactions) }}</strong>
-    <small>Mức rủi ro TRUNG BÌNH</small>
-  </article>
-
-  <article class="panel metric-card">
-    <div class="metric-head"><span>Giao dịch gian lận</span><span class="metric-mark mark-danger">✕</span></div>
-    <strong class="metric-value value-danger">{{ formatInteger(data.fraudTransactions) }}</strong>
-    <small>Tỷ lệ gian lận: <b>{{ formatNumber(data.fraudRate) }}%</b></small>
-  </article>
+<section class="kpi-strip panel" aria-label="Chỉ số rủi ro chính">
+  <div class="kpi-cell">
+    <span class="kpi-label">Tổng số giao dịch</span>
+    <strong class="kpi-value">{{ formatInteger(data.totalTransactions) }}</strong>
+    <span class="kpi-meta">Đã chấm: {{ formatInteger(data.transactionsByStatus['DA_CHAM'] || 0) }} · Chờ: {{ formatInteger(data.pendingTransactions) }}</span>
+  </div>
+  <div class="kpi-cell">
+    <span class="kpi-label">Giao dịch gian lận (Rủi ro cao)</span>
+    <strong class="kpi-value value-danger">{{ formatInteger(data.fraudTransactions) }}</strong>
+    <span class="kpi-meta">Nghi ngờ: {{ formatInteger(data.suspiciousTransactions) }} · An toàn: {{ formatInteger(data.normalTransactions) }}</span>
+  </div>
+  <div class="kpi-cell">
+    <span class="kpi-label">Tỷ lệ giao dịch gian lận</span>
+    <strong class="kpi-value">{{ formatNumber(data.fraudRate) }}%</strong>
+    <span class="kpi-meta">Lỗi chấm điểm: {{ formatInteger(data.errorTransactions) }}</span>
+  </div>
+  <div class="kpi-cell">
+    <span class="kpi-label">Tổng giá trị giao dịch rủi ro</span>
+    <strong class="kpi-value value-warn">{{ formatNumber(data.totalRiskTransactionAmount ?? 0) }}</strong>
+    <span class="kpi-meta">Tổng giá trị các giao dịch mức Nghi ngờ &amp; Rủi ro cao</span>
+  </div>
 </section>
 
-<section class="submetrics-row">
-  <article class="panel mini-stat">
-    <span>Tổng giá trị giao dịch rủi ro</span>
-    <strong>{{ formatNumber(data.totalRiskTransactionAmount ?? 0) }}</strong>
-    <small>Tổng Amount thuộc nhóm TRUNG BÌNH &amp; CAO</small>
-  </article>
-  <article class="panel mini-stat">
-    <span>Cảnh báo gian lận</span>
-    <strong>{{ formatInteger(data.totalAlerts) }}</strong>
-    <small>Đang mở: {{ formatInteger(data.openAlerts) }} (Mới: {{ formatInteger(data.alertsByStatus['MOI'] || 0) }})</small>
-  </article>
-  <article class="panel mini-stat">
-    <span>Tỷ lệ gian lận thực tế</span>
-    <strong>{{ formatNumber(data.fraudRate) }}%</strong>
-    <small>Lỗi chấm: {{ formatInteger(data.errorTransactions) }} · Chờ: {{ formatInteger(data.pendingTransactions) }}</small>
-  </article>
+<section class="telemetry-bar panel" aria-label="Phân loại trạng thái cảnh báo và giao dịch">
+  <div><span>Giao dịch an toàn:</span><strong>{{ formatInteger(data.normalTransactions) }}</strong></div>
+  <div><span>Giao dịch nghi ngờ:</span><strong>{{ formatInteger(data.suspiciousTransactions) }}</strong></div>
+  <div><span>Tổng cảnh báo:</span><strong>{{ formatInteger(data.totalAlerts) }}</strong></div>
+  <div><span>Cảnh báo chưa đóng:</span><strong class="value-danger">{{ formatInteger(data.openAlerts) }}</strong></div>
+  <div><span>Chưa xử lý:</span><strong>{{ formatInteger(data.alertsByStatus['MOI'] || 0) }}</strong></div>
+  <div><span>Đang xử lý:</span><strong>{{ formatInteger(data.alertsByStatus['DANG_XEM'] || 0) }}</strong></div>
 </section>
 
 <section class="dashboard-grid">
   <article class="panel chart-panel">
-    <div class="panel-title">
+    <div class="panel-header">
       <div>
         <span class="eyebrow">CHUỖI THỜI GIAN</span>
-        <h2>Giao dịch theo khung giờ (Time Bucket)</h2>
+        <h2>Phân bố giao dịch theo khung thời gian</h2>
       </div>
-      <span class="status-badge">Dữ liệu thực</span>
+      <span class="badge badge-neutral">Đơn vị: Giao dịch</span>
     </div>
-    @if (data.timeSeries.length > 0) {
-    <div class="chart-box">
-      <canvas #timeSeriesCanvas aria-label="Biểu đồ giao dịch theo thời gian"></canvas>
+    <div class="panel-body">
+      @if (data.timeSeries.length > 0) {
+      <div class="chart-box">
+        <canvas #timeSeriesCanvas aria-label="Biểu đồ giao dịch theo thời gian"></canvas>
+      </div>
+      } @else {
+      <div class="empty-chart">
+        <strong>Chưa có dữ liệu chuỗi thời gian</strong>
+        <p>Hệ thống chưa ghi nhận giao dịch đã chấm điểm theo khung giờ.</p>
+      </div>
+      }
     </div>
-    } @else {
-    <div class="empty-chart">
-      <strong>Chưa có dữ liệu giao dịch theo thời gian</strong>
-      <p>Khi có giao dịch được lưu hoặc chấm điểm, biểu đồ phân bố theo khung giờ sẽ hiển thị tại đây.</p>
-    </div>
-    }
   </article>
 
   <article class="panel chart-panel">
-    <div class="panel-title">
+    <div class="panel-header">
       <div>
-        <span class="eyebrow">PHÂN BỐ RỦI RO</span>
-        <h2>Bình thường vs Gian lận</h2>
+        <span class="eyebrow">CƠ CẤU RỦI RO</span>
+        <h2>Phân bố mức độ rủi ro giao dịch</h2>
       </div>
+      <span class="badge badge-neutral">Đã chấm: {{ formatInteger(data.normalTransactions + data.suspiciousTransactions + data.fraudTransactions) }}</span>
     </div>
-    @if (data.normalTransactions + data.suspiciousTransactions + data.fraudTransactions > 0) {
-    <div class="chart-box">
-      <canvas #distributionCanvas aria-label="Biểu đồ phân bố giao dịch"></canvas>
+    <div class="panel-body">
+      @if (data.normalTransactions + data.suspiciousTransactions + data.fraudTransactions > 0) {
+      <div class="chart-box">
+        <canvas #distributionCanvas aria-label="Biểu đồ phân bố mức độ rủi ro"></canvas>
+      </div>
+      } @else {
+      <div class="empty-chart">
+        <strong>Chưa có giao dịch đã phân loại</strong>
+        <p>Chưa có dữ liệu phân bố rủi ro từ mô hình chấm điểm.</p>
+      </div>
+      }
     </div>
-    } @else {
-    <div class="empty-chart">
-      <strong>Chưa có giao dịch đã chấm điểm</strong>
-      <p>Hãy chấm điểm giao dịch đầu tiên để xem tỷ lệ phân bố rủi ro.</p>
-    </div>
-    }
   </article>
 </section>
 
-<section class="panel alerts-preview">
-  <div class="panel-title">
-    <div>
-      <span class="eyebrow">CẢNH BÁO GẦN ĐÂY</span>
-      <h2>Danh sách cảnh báo rủi ro mới nhất</h2>
+<section class="tables-grid">
+  <article class="panel">
+    <div class="panel-header">
+      <div>
+        <span class="eyebrow">GIAO DỊCH GẦN ĐÂY</span>
+        <h2>Sổ giao dịch mới nhất</h2>
+      </div>
+      <a class="button-link" routerLink="/transactions">Xem toàn bộ →</a>
     </div>
-    <a class="button button-secondary" routerLink="/alerts">Xem tất cả cảnh báo →</a>
-  </div>
 
-  @if (recentAlerts().length === 0) {
-  <div class="empty-state">
-    <strong>Chưa có cảnh báo gian lận nào</strong>
-    <p>Hệ thống tự động tạo cảnh báo khi giao dịch được dự đoán gian lận hoặc có mức rủi ro CAO.</p>
-  </div>
-  } @else {
-  <div class="table-wrap">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Cảnh báo</th>
-          <th>Giao dịch</th>
-          <th>Số tiền</th>
-          <th>Xác suất gian lận</th>
-          <th>Mức rủi ro</th>
-          <th>Trạng thái</th>
-          <th>Thời gian</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (alert of recentAlerts(); track alert.id) {
-        <tr>
-          <td>#{{ alert.id }}</td>
-          <td>#{{ alert.txnId }}</td>
-          <td>{{ formatNumber(alert.txnAmount) }}</td>
-          <td><strong>{{ formatNumber(alert.fraudProbability) }}%</strong></td>
-          <td><span class="badge" [class]="riskBadgeClass(alert.riskLevel)">{{ riskLabel(alert.riskLevel) }}</span></td>
-          <td><span class="badge" [class]="alertStatusBadgeClass(alert.status)">{{ alertStatusLabel(alert.status) }}</span></td>
-          <td>{{ formatDateTime(alert.createdAt) }}</td>
-        </tr>
-        }
-      </tbody>
-    </table>
-  </div>
-  }
+    @if (recentTransactions().length === 0) {
+    <div class="empty-state"><strong>Chưa có giao dịch nào trong cơ sở dữ liệu.</strong></div>
+    } @else {
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Mã GD</th>
+            <th>Nguồn</th>
+            <th class="num">Time (s)</th>
+            <th class="num">Số tiền</th>
+            <th class="num">Xác suất</th>
+            <th>Mức rủi ro</th>
+            <th>Model</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (txn of recentTransactions(); track txn.id) {
+          <tr>
+            <td class="mono-cell">#{{ txn.id }}</td>
+            <td>{{ txn.source }}</td>
+            <td class="num">{{ formatInteger(txn.timeSec) }}</td>
+            <td class="num"><strong>{{ formatNumber(txn.amount) }}</strong></td>
+            <td class="num">{{ txn.latestScore ? formatNumber(txn.latestScore.fraudProbability) + '%' : '—' }}</td>
+            <td>
+              @if (txn.latestScore) {
+              <span class="badge" [class]="riskBadgeClass(txn.latestScore.riskLevel)">{{ riskLabel(txn.latestScore.riskLevel) }}</span>
+              } @else {
+              <span class="badge" [class]="txnStatusBadgeClass(txn.status)">{{ txnStatusLabel(txn.status) }}</span>
+              }
+            </td>
+            <td class="mono-cell">{{ txn.latestScore?.modelVersion || '—' }}</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    }
+  </article>
+
+  <article class="panel">
+    <div class="panel-header">
+      <div>
+        <span class="eyebrow">CẢNH BÁO CẦN XỬ LÝ</span>
+        <h2>Danh sách cảnh báo rủi ro mới nhất</h2>
+      </div>
+      <a class="button-link" routerLink="/alerts">Xử lý cảnh báo →</a>
+    </div>
+
+    @if (recentAlerts().length === 0) {
+    <div class="empty-state"><strong>Không có cảnh báo gian lận cần xử lý.</strong></div>
+    } @else {
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Mã CB</th>
+            <th>Mã GD</th>
+            <th class="num">Số tiền</th>
+            <th class="num">Xác suất</th>
+            <th>Mức rủi ro</th>
+            <th>Trạng thái</th>
+            <th>Thời gian</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (alert of recentAlerts(); track alert.id) {
+          <tr>
+            <td class="mono-cell">#{{ alert.id }}</td>
+            <td class="mono-cell">#{{ alert.txnId }}</td>
+            <td class="num"><strong>{{ formatNumber(alert.txnAmount) }}</strong></td>
+            <td class="num"><strong>{{ formatNumber(alert.fraudProbability) }}%</strong></td>
+            <td><span class="badge" [class]="riskBadgeClass(alert.riskLevel)">{{ riskLabel(alert.riskLevel) }}</span></td>
+            <td><span class="badge" [class]="alertStatusBadgeClass(alert.status)">{{ alertStatusLabel(alert.status) }}</span></td>
+            <td class="mono-cell">{{ formatDateTime(alert.createdAt) }}</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    }
+  </article>
 </section>
 }

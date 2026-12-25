@@ -1,31 +1,32 @@
 <section class="page-heading">
   <div>
-    <span class="eyebrow">KẾT QUẢ MÔ HÌNH</span>
-    <h1>Kết quả chấm điểm</h1>
-    <p>Xem điểm số mô hình và dữ liệu giao dịch đã gửi trong lô này.</p>
+    <span class="eyebrow">PHÂN TÍCH RỦI RO · KẾT QUẢ MÔ HÌNH</span>
+    <h1>Kết quả chấm điểm &amp; Giải thích SHAP</h1>
+    <p>Phân tích xác suất gian lận, đóng góp SHAP cục bộ cho từng giao dịch và mức độ quan trọng toàn cục của mô hình.</p>
   </div>
-  <a class="button button-primary" routerLink="/scoring"><span>＋</span> Yêu cầu chấm điểm mới</a>
+  <div class="heading-actions">
+    <a class="button button-primary" routerLink="/scoring">Yêu cầu chấm điểm mới</a>
+  </div>
 </section>
 
 @if (resultStore.results().length) {
-<div class="result-summary">
-  <span class="result-summary-mark" aria-hidden="true">✓</span>
-  <div><strong>Đã chấm điểm</strong><span>Mô hình trên máy chủ đã trả kết quả cho {{ resultStore.results().length }}
-      giao dịch.</span></div>
+<div class="success-banner" role="status">
+  Đã hoàn tất chấm điểm cho <strong>{{ resultStore.results().length }}</strong> giao dịch trong phiên hiện tại.
 </div>
+
 <section class="result-list">
   @for (item of resultStore.results(); track $index; let index = $index) {
   <app-score-visualization [item]="item" [index]="index" />
   }
 </section>
-<p class="interpretation-note">Đây chỉ là kết quả mô hình. Xác suất gian lận hoặc điểm bất thường cao không xác nhận
-  giao dịch là gian lận. Các yếu tố hàng đầu thể hiện mức độ quan trọng toàn cục, không giải thích riêng cho từng giao
-  dịch.</p>
+
+<div class="notice-bar interpretation-note">
+  <strong>Lưu ý vận hành:</strong> Kết quả mô hình chỉ mang tính hỗ trợ quyết định. Biểu đồ <em>SHAP cục bộ</em> giải thích đóng góp riêng cho từng giao dịch, tách biệt với biểu đồ <em>Global Importance</em> phản ánh trọng số chung trên toàn mô hình.
+</div>
 } @else {
-<section class="panel no-results">
-  <span class="no-results-icon" aria-hidden="true">⌁</span>
-  <h2>Chưa có kết quả chấm điểm trong phiên này</h2>
-  <p>Kết quả chỉ được giữ trong bộ nhớ của phiên trình duyệt hiện tại; API chấm điểm chưa lưu dữ liệu.</p>
+<section class="panel empty-state">
+  <strong>Chưa có kết quả chấm điểm trong phiên này</strong>
+  <p>Chưa có giao dịch nào được gửi chấm điểm trong phiên làm việc hiện tại. Các giao dịch đã xử lý trước đó có thể tra cứu tại sổ Giao dịch.</p>
   <a class="button button-primary" routerLink="/scoring">Gửi giao dịch để chấm điểm</a>
 </section>
 }

@@ -5,78 +5,100 @@
   <aside class="sidebar" [class.open]="mobileNavOpen()">
     <a class="brand" routerLink="/overview" (click)="closeNav()">
       <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none">
-          <path d="M16 3 27 7v8c0 7.2-4.8 12.1-11 14-6.2-1.9-11-6.8-11-14V7l11-4Z" stroke="currentColor"
-            stroke-width="2" />
-          <path d="m10.5 16 3.5 3.5 7.5-8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
-            stroke-linejoin="round" />
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M12 2.5 20.5 6v6c0 5.4-3.7 9.1-8.5 10.5C7.2 21.1 3.5 17.4 3.5 12V6L12 2.5Z" stroke="currentColor" stroke-width="1.8" />
+          <path d="m8.2 12.2 2.5 2.5 5.2-5.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" />
         </svg>
       </span>
       <span>
-        <strong>Sentinel</strong>
-        <small>GIÁM SÁT GIAN LẬN</small>
+        <strong>SENTINEL</strong>
+        <small>BANKING RISK OPS</small>
       </span>
     </a>
 
-    <div class="nav-caption">KHÔNG GIAN LÀM VIỆC</div>
-    <nav class="navigation" aria-label="Điều hướng chính">
-      <a routerLink="/overview" routerLinkActive="active" (click)="closeNav()">
-        <span class="nav-icon">01</span><span>Tổng quan</span>
-      </a>
-      <a routerLink="/transactions" routerLinkActive="active" (click)="closeNav()">
-        <span class="nav-icon">02</span><span>Giao dịch</span>
-      </a>
-      <a routerLink="/alerts" routerLinkActive="active" (click)="closeNav()">
-        <span class="nav-icon">03</span><span>Cảnh báo gian lận</span>
-      </a>
-      <a routerLink="/scoring" routerLinkActive="active" (click)="closeNav()">
-        <span class="nav-icon">04</span><span>Phát hiện gian lận</span>
-      </a>
-      <a routerLink="/results" routerLinkActive="active" (click)="closeNav()">
-        <span class="nav-icon">05</span><span>Kết quả chấm điểm</span>
-      </a>
-      <a routerLink="/models" routerLinkActive="active" (click)="closeNav()">
-        <span class="nav-icon">06</span><span>Quản lý mô hình</span>
-      </a>
-      <a routerLink="/monitoring" routerLinkActive="active" (click)="closeNav()">
-        <span class="nav-icon">07</span><span>Giám sát &amp; Drift</span>
-      </a>
+    <nav class="navigation" aria-label="Điều hướng nghiệp vụ">
+      <div class="nav-group">
+        <div class="nav-group-title">GIÁM SÁT</div>
+        <a routerLink="/overview" routerLinkActive="active" (click)="closeNav()">Tổng quan</a>
+        <a routerLink="/transactions" routerLinkActive="active" (click)="closeNav()">Giao dịch</a>
+        <a routerLink="/alerts" routerLinkActive="active" (click)="closeNav()">Cảnh báo gian lận</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">PHÂN TÍCH</div>
+        <a routerLink="/scoring" routerLinkActive="active" (click)="closeNav()">Phát hiện gian lận</a>
+        <a routerLink="/results" routerLinkActive="active" (click)="closeNav()">Kết quả chấm điểm</a>
+      </div>
+
+      <div class="nav-group" *ngIf="session$ | async as session">
+        <div class="nav-group-title">QUẢN TRỊ MÔ HÌNH</div>
+        <a routerLink="/models" routerLinkActive="active" (click)="closeNav()">
+          <span>Quản lý mô hình</span>
+          @if (!hasRole(session.roles, 'QUAN_LY')) {
+            <span class="nav-scope">Xem</span>
+          }
+        </a>
+        <a routerLink="/monitoring" routerLinkActive="active" (click)="closeNav()">Giám sát &amp; Data Drift</a>
+      </div>
     </nav>
 
-    <div class="sidebar-footer">
-      <div class="security-note">
-        <span class="online-dot"></span>
-        <div><strong>Phiên đăng nhập được bảo vệ</strong><small>Phiên Spring Security</small></div>
+    <div class="sidebar-footer" *ngIf="session$ | async as session">
+      <div class="session-box">
+        <div class="session-row"><span>Quyền truy cập</span><strong>{{ roleCode(session.roles) }}</strong></div>
+        <div class="session-row"><span>Trạng thái phiên</span><strong>Đang hoạt động</strong></div>
       </div>
-      <button class="logout-button" (click)="logout()" [disabled]="loggingOut()">
-        <span aria-hidden="true">↗</span>
-        {{ loggingOut() ? 'Đang đăng xuất…' : 'Đăng xuất' }}
+      <button class="logout-button" type="button" (click)="logout()" [disabled]="loggingOut()">
+        {{ loggingOut() ? 'Đang đăng xuất…' : 'Đăng xuất hệ thống' }}
       </button>
     </div>
   </aside>
 
   <section class="main-column">
     <header class="topbar">
-      <button class="menu-button" aria-label="Mở menu điều hướng" (click)="mobileNavOpen.set(true)">
+      <button class="menu-button" type="button" aria-label="Mở menu điều hướng" (click)="mobileNavOpen.set(true)">
         <span></span><span></span><span></span>
       </button>
-      <div class="breadcrumb"><span>Quản lý rủi ro</span><b>/</b><strong>Không gian giám sát</strong></div>
-      <div class="topbar-right">
-        <span class="environment-tag"><span></span>KHÔNG GIAN LÀM VIỆC AN TOÀN</span>
-        <div class="user-chip" *ngIf="session$ | async as session">
-          <span class="avatar">{{ session.username.slice(0, 1).toUpperCase() }}</span>
-          <span class="user-details"><strong>{{ session.username }}</strong><small>{{ roleLabel(session.roles[0] || '')
-              }}</small></span>
+
+      <div class="breadcrumb" aria-label="Vị trí hiện tại">
+        <span>Trung tâm Giám sát Rủi ro</span>
+        <b>/</b>
+        <span>{{ currentMeta().group }}</span>
+        <b>/</b>
+        <strong>{{ currentMeta().title }}</strong>
+      </div>
+
+      <div class="topbar-right" *ngIf="session$ | async as session">
+        <div class="session-indicator">
+          <span class="status-square" aria-hidden="true"></span>
+          <span>Phiên đăng nhập: Hoạt động</span>
         </div>
+
+        <div class="user-summary">
+          <div class="user-text">
+            <strong>{{ session.username }}</strong>
+            <small>{{ roleLabel(session.roles[0] || '') }}</small>
+          </div>
+          <span class="role-tag" [class.role-admin]="hasRole(session.roles, 'QUAN_LY')">
+            {{ roleCode(session.roles) }}
+          </span>
+        </div>
+
+        <button class="header-logout" type="button" (click)="logout()" [disabled]="loggingOut()">
+          {{ loggingOut() ? 'Đang thoát…' : 'Đăng xuất' }}
+        </button>
       </div>
     </header>
 
     <main class="content">
       @if (logoutError()) {
-      <div class="logout-error" role="alert">{{ logoutError() }}</div>
+      <div class="alert" role="alert">{{ logoutError() }}</div>
       }
       <router-outlet />
     </main>
-    <footer class="footer"><span>Sentinel · Giám sát rủi ro</span><span>Xác thực phiên · Spring Boot</span></footer>
+
+    <footer class="footer">
+      <span>Sentinel Enterprise Fraud Monitoring · Hệ thống giám sát giao dịch nội bộ</span>
+      <span>Hệ thống Giám sát &amp; Phòng chống Gian lận Giao dịch Thẻ</span>
+    </footer>
   </section>
 </div>

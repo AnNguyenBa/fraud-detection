@@ -17,13 +17,13 @@ export function httpErrorMessage(error: unknown): string {
 
   switch (error.status) {
     case 0:
-      return 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra dịch vụ Spring Boot.';
+      return 'Không thể kết nối đến máy chủ hệ thống. Vui lòng thử lại sau hoặc liên hệ quản trị viên.';
     case 400:
       return backendMessage || 'Yêu cầu chưa được chấp nhận. Vui lòng kiểm tra thông tin đã nhập.';
     case 401:
       return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
     case 403:
-      return 'Bạn không có quyền thực hiện thao tác hoặc phiên/CSRF token đã hết hạn.';
+      return 'Bạn không có quyền thực hiện thao tác hoặc phiên làm việc đã hết hạn.';
     case 422:
       return backendMessage || 'Máy chủ không thể xử lý dữ liệu đã gửi.';
     case 500:
@@ -35,7 +35,7 @@ export function httpErrorMessage(error: unknown): string {
     case 504:
       return 'Dịch vụ ML phản hồi quá thời gian cho phép. Vui lòng thử lại.';
     case 200:
-      return 'Máy chủ trả về trang đăng nhập thay vì dữ liệu API. Phiên của bạn có thể đã hết hạn.';
+      return 'Phiên làm việc của bạn đã hết hạn. Vui lòng đăng nhập lại.';
     default:
       return backendMessage || `Yêu cầu không thành công (HTTP ${error.status}).`;
   }

@@ -1,100 +1,162 @@
 <article class="panel result-card">
-  <div class="result-card-head">
-    <div class="result-title"><span class="result-index">{{ (index + 1).toString().padStart(2, '0') }}</span>
-      <div>
-        <h2>Giao dịch {{ index + 1 }}</h2><span>Phiên bản mô hình · {{ item.result.model_version || 'Chưa có thông tin'
-          }}</span>
-      </div>
+  <div class="panel-header">
+    <div>
+      <span class="eyebrow">GIAO DỊCH #{{ item.result.txn_id || (index + 1) }}</span>
+      <h2>Kết quả phân tích giao dịch {{ index + 1 }}</h2>
     </div>
-    <span class="badge" [class]="riskBadgeClass(item.result.risk_level)">
-      {{ riskLabel(item.result.risk_level) }}
-    </span>
+    <div class="head-meta">
+      <span class="badge badge-neutral">Model: {{ item.result.model_version || '—' }}</span>
+      <span class="badge" [class]="riskBadgeClass(item.result.risk_level)">
+        {{ riskLabel(item.result.risk_level) }}
+      </span>
+    </div>
   </div>
 
-  <div class="result-grid">
-    <section class="score-panel">
-      <div class="score-visual">
-        <canvas #probabilityChart aria-label="Biểu đồ xác suất gian lận"></canvas>
-        <strong>{{ formatNumber(item.result.fraud_probability) }}<small>%</small></strong>
-      </div>
-      <div class="score-copy"><strong>Xác suất gian lận</strong><span>Ước tính của mô hình</span></div>
-    </section>
-    <section class="score-panel">
-      <div class="score-visual">
-        <canvas #anomalyChart aria-label="Biểu đồ điểm bất thường"></canvas>
-        <strong>{{ formatNumber(item.result.anomaly_score) }}<small>/100</small></strong>
-      </div>
-      <div class="score-copy"><strong>Điểm bất thường</strong><span>Điểm số tương đối từ Isolation Forest</span></div>
-    </section>
-    <section class="feature-panel">
-      <div class="feature-head">
-        <div><strong>Các yếu tố ảnh hưởng chính</strong><span>Mức độ quan trọng toàn cục của Random Forest</span></div>
-      </div>
-      @if (item.result.top_features.length) {
-      <div class="feature-chart"><canvas #featuresChart
-          aria-label="Biểu đồ mức độ quan trọng toàn cục của đặc trưng"></canvas></div>
-      } @else {
-      <p class="no-feature-data">Máy chủ không trả về dữ liệu mức độ quan trọng của đặc trưng.</p>
-      }
-    </section>
-  </div>
+  <div class="result-body">
+    <div class="overview-row">
+      <section class="score-panel">
+        <div class="score-visual">
+          <canvas #probabilityChart aria-label="Biểu đồ xác suất gian lận"></canvas>
+          <strong class="num">{{ formatNumber(item.result.fraud_probability) }}<small>%</small></strong>
+        </div>
+        <div class="score-copy">
+          <strong>Xác suất gian lận</strong>
+          <span>Đầu ra xác suất từ mô hình phân loại</span>
+        </div>
+      </section>
 
-  <div class="transaction-facts">
-    <div><span>Thời gian giao dịch</span><strong>{{ formatNumber(item.input.time) }} giây</strong></div>
-    <div><span>Số tiền</span><strong>{{ formatNumber(item.input.amount) }}</strong></div>
-    <div>
-      <span>Phân loại &amp; Rủi ro</span>
-      <strong>{{ predictionLabel(item.result.prediction) }} · {{ riskLabel(item.result.risk_level) }}</strong>
+      <section class="score-panel">
+        <div class="score-visual">
+          <canvas #anomalyChart aria-label="Biểu đồ điểm bất thường"></canvas>
+          <strong class="num">{{ formatNumber(item.result.anomaly_score) }}<small>/100</small></strong>
+        </div>
+        <div class="score-copy">
+          <strong>Điểm bất thường</strong>
+          <span>Điểm số tương đối từ Isolation Forest</span>
+        </div>
+      </section>
+
+      <section class="facts-panel">
+        <div class="transaction-facts">
+          <div>
+            <span>Thời gian giao dịch</span>
+            <strong class="num">{{ formatNumber(item.input.time, 0) }} giây</strong>
+          </div>
+          <div>
+            <span>Số tiền giao dịch</span>
+            <strong class="num">{{ formatNumber(item.input.amount) }}</strong>
+          </div>
+          <div>
+            <span>Phân loại &amp; Mức rủi ro</span>
+            <strong>{{ predictionLabel(item.result.prediction) }} · {{ riskLabel(item.result.risk_level) }}</strong>
+          </div>
+          <div>
+            <span>Điểm tổng hợp &amp; Ngưỡng</span>
+            <strong class="num">
+              {{ item.result.final_score !== null && item.result.final_score !== undefined ? formatNumber(item.result.final_score) + '/100' : '—' }}
+              @if (item.result.threshold_used !== null && item.result.threshold_used !== undefined) {
+              (thr {{ formatNumber(item.result.threshold_used, 4) }})
+              }
+            </strong>
+          </div>
+          <div>
+            <span>Hồ sơ lưu trữ</span>
+            <strong>
+              @if (item.result.txn_id) {
+              <a routerLink="/transactions" class="link-ref">Giao dịch #{{ item.result.txn_id }}</a>
+              } @else {
+              Chưa lưu
+              }
+              @if (item.result.alert_id) {
+              · <a routerLink="/alerts" class="link-alert">Cảnh báo #{{ item.result.alert_id }}</a>
+              }
+            </strong>
+          </div>
+        </div>
+      </section>
     </div>
-    <div>
-      <span>Điểm tổng hợp &amp; Ngưỡng</span>
-      <strong>
-        {{ item.result.final_score !== null && item.result.final_score !== undefined ? formatNumber(item.result.final_score) + '/100' : '—' }}
-        @if (item.result.threshold_used !== null && item.result.threshold_used !== undefined) {
-        (thr {{ formatNumber(item.result.threshold_used, 4) }})
-        }
-      </strong>
-    </div>
-    <div>
-      <span>Mã lưu trữ</span>
-      <strong>
-        @if (item.result.txn_id) {
-        <a routerLink="/transactions" style="color: var(--blue-700);">Giao dịch #{{ item.result.txn_id }}</a>
+
+    <div class="explain-grid">
+      <section class="explain-panel" aria-label="Biểu đồ đóng góp SHAP cục bộ">
+        <div class="explain-head">
+          <div>
+            <span class="eyebrow">GIẢI THÍCH CỤC BỘ ({{ item.result.explanation_method || 'SHAP' }})</span>
+            <h3>Đóng góp đặc trưng cho giao dịch này</h3>
+            <p>Thanh đỏ làm tăng xác suất gian lận; thanh xanh làm giảm xác suất gian lận.</p>
+          </div>
+          <div class="shap-legend">
+            <span class="badge badge-danger">+ Tăng rủi ro</span>
+            <span class="badge badge-success">− Giảm rủi ro</span>
+          </div>
+        </div>
+
+        @if (sortedLocalExplanations().length) {
+        <div class="explain-chart">
+          <canvas #localShapChart aria-label="Biểu đồ đóng góp SHAP cục bộ"></canvas>
+        </div>
+        <div class="table-wrap shap-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Đặc trưng</th>
+                <th class="num">Giá trị đầu vào</th>
+                <th class="num">Đóng góp SHAP</th>
+                <th>Tác động</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (exp of sortedLocalExplanations(); track exp.feature) {
+              <tr>
+                <td><strong>{{ exp.feature.toUpperCase() }}</strong></td>
+                <td class="num">{{ formatNumber(exp.value, 4) }}</td>
+                <td class="num" [class.shap-pos]="exp.shap_value >= 0" [class.shap-neg]="exp.shap_value < 0">
+                  {{ exp.shap_value >= 0 ? '+' : '' }}{{ formatNumber(exp.shap_value, 4) }}
+                </td>
+                <td>
+                  <span class="badge" [class]="exp.shap_value >= 0 ? 'badge-danger' : 'badge-success'">
+                    {{ exp.shap_value >= 0 ? 'Tăng rủi ro' : 'Giảm rủi ro' }}
+                  </span>
+                </td>
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
         } @else {
-        Chưa lưu
+        <p class="no-feature-data">Chưa có dữ liệu giải thích SHAP cục bộ cho giao dịch này.</p>
         }
-        @if (item.result.alert_id) {
-        · <a routerLink="/alerts" style="color: var(--red);">Cảnh báo #{{ item.result.alert_id }}</a>
-        }
-      </strong>
-    </div>
-  </div>
+      </section>
 
-  @if (item.result.local_explanations?.length) {
-  <section class="local-explain-box" aria-label="Giải thích cục bộ SHAP">
-    <div class="local-explain-head">
-      <strong>Giải thích cục bộ cho giao dịch này ({{ item.result.explanation_method || 'SHAP' }})</strong>
-      <small>Đóng góp riêng của từng đặc trưng vào xác suất gian lận</small>
+      <section class="explain-panel" aria-label="Mức độ quan trọng toàn cục">
+        <div class="explain-head">
+          <div>
+            <span class="eyebrow">TOÀN MÔ HÌNH (GLOBAL IMPORTANCE)</span>
+            <h3>Các yếu tố quan trọng nhất của mô hình</h3>
+            <p>Áp dụng chung trên toàn bộ tập huấn luyện — tách biệt với giải thích cục bộ từng giao dịch.</p>
+          </div>
+          <span class="badge badge-info">Global</span>
+        </div>
+
+        @if (item.result.top_features.length) {
+        <div class="explain-chart">
+          <canvas #featuresChart aria-label="Biểu đồ mức độ quan trọng toàn cục của đặc trưng"></canvas>
+        </div>
+        } @else {
+        <p class="no-feature-data">Máy chủ không trả về dữ liệu mức độ quan trọng toàn cục.</p>
+        }
+      </section>
     </div>
-    <div class="local-explain-grid">
-      @for (exp of item.result.local_explanations; track exp.feature) {
-      <div class="local-chip" [class.risk-up]="exp.shap_value >= 0" [class.risk-down]="exp.shap_value < 0">
-        <span>{{ exp.feature }} = {{ formatNumber(exp.value, 4) }}</span>
-        <strong>{{ exp.shap_value >= 0 ? '+' : '' }}{{ formatNumber(exp.shap_value, 4) }}</strong>
+
+    <details class="input-details">
+      <summary>Xem dữ liệu đầu vào <span>V1–V28</span></summary>
+      <div class="input-grid">
+        @for (entry of featureEntries(); track entry[0]) {
+        <div>
+          <span>{{ entry[0].toUpperCase() }}</span>
+          <strong class="num">{{ formatNumber(entry[1], 4) }}</strong>
+        </div>
+        }
       </div>
-      }
-    </div>
-  </section>
-  }
-
-  <details class="input-details">
-    <summary>Xem dữ liệu đầu vào <span>V1–V28</span></summary>
-    <div class="input-grid">
-      @for (entry of featureEntries(); track entry[0]) {
-      <div><span>{{ entry[0].toUpperCase() }}</span><strong>{{ formatNumber(entry[1]) }}</strong></div>
-      }
-    </div>
-  </details>
-  <p class="feature-disclaimer">Mức độ quan trọng của đặc trưng áp dụng trên toàn mô hình, không giải thích riêng cho
-    giao dịch này.</p>
+    </details>
+  </div>
 </article>

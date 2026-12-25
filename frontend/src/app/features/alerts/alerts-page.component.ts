@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AlertService } from '../../core/alert.service';
 import {
@@ -9,6 +10,7 @@ import {
   PagedResponse,
   ReviewVerdict
 } from '../../core/api.models';
+import { csvTimestampSuffix, downloadCsvFile } from '../../core/csv-export';
 import {
   alertStatusBadgeClass,
   alertStatusLabel,
@@ -25,7 +27,7 @@ import { httpErrorMessage } from '../../core/http-error-message';
 @Component({
   selector: 'app-alerts-page',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   templateUrl: './alerts-page.component.html',
   styleUrl: './alerts-page.component.scss'
 })
@@ -33,6 +35,7 @@ export class AlertsPageComponent implements OnInit {
   private readonly alertService = inject(AlertService);
 
   readonly loading = signal(false);
+  readonly exporting = signal(false);
   readonly detailLoading = signal(false);
   readonly saving = signal(false);
   readonly errorMessage = signal('');
@@ -106,6 +109,61 @@ export class AlertsPageComponent implements OnInit {
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: (response) => this.pageData.set(response),
+        error: (error: unknown) => this.errorMessage.set(httpErrorMessage(error))
+      });
+  }
+
+  exportCsv(): void {
+    this.exporting.set(true);
+    this.errorMessage.set('');
+
+    this.alertService
+      .list({
+        page: 0,
+        size: 100,
+        status: this.statusFilter || undefined,
+        riskLevel: this.riskFilter || undefined,
+        search: this.search || undefined
+      })
+      .pipe(finalize(() => this.exporting.set(false)))
+      .subscribe({
+        next: (response) => {
+          const headers = [
+            'Alert ID',
+            'Transaction ID',
+            'Amount',
+            'Time (s)',
+            'Fraud Probability (%)',
+            'Anomaly Score',
+            'Final Score',
+            'Risk Level',
+            'Prediction',
+            'Model Version',
+            'Alert Status',
+            'Created At',
+            'Latest Verdict',
+            'Reviewer',
+            'Reviewed At'
+          ];
+          const rows = (response.items ?? []).map((item) => [
+            item.id,
+            item.txnId,
+            item.txnAmount,
+            item.txnTimeSec,
+            item.fraudProbability,
+            item.anomalyScore,
+            item.finalScore,
+            this.riskLabel(item.riskLevel),
+            item.prediction,
+            item.modelVersion ?? '',
+            this.alertStatusLabel(item.status),
+            item.createdAt,
+            item.latestReview ? this.verdictLabel(item.latestReview.verdict) : 'Chưa rà soát',
+            item.latestReview?.reviewerUsername ?? '',
+            item.latestReview?.reviewedAt ?? ''
+          ]);
+          downloadCsvFile(`canh-bao-${csvTimestampSuffix()}.csv`, headers, rows);
+        },
         error: (error: unknown) => this.errorMessage.set(httpErrorMessage(error))
       });
   }

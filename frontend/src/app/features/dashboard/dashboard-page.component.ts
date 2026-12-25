@@ -22,9 +22,9 @@ import {
   PointElement,
   Tooltip
 } from 'chart.js';
-import { forkJoin, finalize } from 'rxjs';
+import { Subscription, forkJoin, finalize } from 'rxjs';
 import { AlertService } from '../../core/alert.service';
-import { AlertSummary, DashboardSummary } from '../../core/api.models';
+import { AlertSummary, DashboardSummary, TransactionSummary } from '../../core/api.models';
 import { DashboardService } from '../../core/dashboard.service';
 import {
   alertStatusBadgeClass,
@@ -33,9 +33,13 @@ import {
   formatInteger,
   formatNumber,
   riskBadgeClass,
-  riskLabel
+  riskLabel,
+  txnStatusBadgeClass,
+  txnStatusLabel
 } from '../../core/formatters';
 import { httpErrorMessage } from '../../core/http-error-message';
+import { LiveStreamService } from '../../core/live-stream.service';
+import { TransactionService } from '../../core/transaction.service';
 
 Chart.register(
   ArcElement,
@@ -61,6 +65,8 @@ Chart.register(
 export class DashboardPageComponent implements OnInit, OnDestroy {
   private readonly dashboardService = inject(DashboardService);
   private readonly alertService = inject(AlertService);
+  private readonly transactionService = inject(TransactionService);
+  readonly liveStream = inject(LiveStreamService);
 
   @ViewChild('timeSeriesCanvas') timeSeriesCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('distributionCanvas') distributionCanvas?: ElementRef<HTMLCanvasElement>;
@@ -69,6 +75,8 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   readonly errorMessage = signal('');
   readonly summary = signal<DashboardSummary | null>(null);
   readonly recentAlerts = signal<AlertSummary[]>([]);
+  readonly recentTransactions = signal<TransactionSummary[]>([]);
+  readonly lastUpdatedAt = signal<string | null>(null);
 
   readonly formatInteger = formatInteger;
   readonly formatNumber = formatNumber;
@@ -77,30 +85,55 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   readonly riskBadgeClass = riskBadgeClass;
   readonly alertStatusLabel = alertStatusLabel;
   readonly alertStatusBadgeClass = alertStatusBadgeClass;
+  readonly txnStatusLabel = txnStatusLabel;
+  readonly txnStatusBadgeClass = txnStatusBadgeClass;
 
   private charts: Chart[] = [];
+  private streamSub?: Subscription;
 
   ngOnInit(): void {
     this.loadDashboard();
+    this.streamSub = this.liveStream.tick$.subscribe(() => {
+      this.loadDashboard(true);
+    });
   }
 
   ngOnDestroy(): void {
+    this.streamSub?.unsubscribe();
     this.destroyCharts();
   }
 
-  loadDashboard(): void {
-    this.loading.set(true);
+  toggleLiveStream(): void {
+    if (this.liveStream.running()) {
+      this.liveStream.stop();
+    } else {
+      this.liveStream.start();
+    }
+  }
+
+  loadDashboard(silent = false): void {
+    if (!silent) {
+      this.loading.set(true);
+    }
     this.errorMessage.set('');
 
     forkJoin({
       summary: this.dashboardService.getSummary(),
-      alerts: this.alertService.list({ page: 0, size: 5 })
+      alerts: this.alertService.list({ page: 0, size: 6 }),
+      transactions: this.transactionService.list({
+        page: 0,
+        size: 6,
+        sortBy: 'id',
+        sortDir: 'desc'
+      })
     })
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
-        next: ({ summary, alerts }) => {
+        next: ({ summary, alerts, transactions }) => {
           this.summary.set(summary);
           this.recentAlerts.set(alerts.items ?? []);
+          this.recentTransactions.set(transactions.items ?? []);
+          this.lastUpdatedAt.set(new Date().toISOString());
           setTimeout(() => this.renderCharts(summary), 0);
         },
         error: (error: unknown) => {
@@ -127,16 +160,16 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
             labels: summary.timeSeries.map((point) => point.label),
             datasets: [
               {
-                label: 'Giao dịch bình thường',
+                label: 'Giao dịch bình thường (giao dịch)',
                 data: summary.timeSeries.map((point) => point.normalTransactions),
-                backgroundColor: '#3b82b6',
-                borderRadius: 4
+                backgroundColor: '#1b5299',
+                borderRadius: 2
               },
               {
-                label: 'Giao dịch gian lận',
+                label: 'Giao dịch gian lận (giao dịch)',
                 data: summary.timeSeries.map((point) => point.fraudTransactions),
-                backgroundColor: '#c33f4b',
-                borderRadius: 4
+                backgroundColor: '#b91c1c',
+                borderRadius: 2
               }
             ]
           },
@@ -144,11 +177,20 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-              legend: { position: 'bottom' }
+              legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
             },
             scales: {
-              x: { stacked: true, grid: { display: false } },
-              y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
+              x: {
+                stacked: true,
+                grid: { display: false },
+                title: { display: true, text: 'Khung thời gian (Time Bucket)', color: '#526277', font: { size: 11 } }
+              },
+              y: {
+                stacked: true,
+                beginAtZero: true,
+                ticks: { precision: 0 },
+                title: { display: true, text: 'Số giao dịch', color: '#526277', font: { size: 11 } }
+              }
             }
           }
         })
@@ -162,7 +204,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
         new Chart(this.distributionCanvas.nativeElement, {
           type: 'doughnut',
           data: {
-            labels: ['Bình thường (Thấp)', 'Nghi ngờ (Trung bình)', 'Gian lận (Cao)'],
+            labels: ['An toàn (THẤP)', 'Nghi ngờ (TRUNG BÌNH)', 'Gian lận / Rủi ro cao (CAO)'],
             datasets: [
               {
                 data: [
@@ -170,17 +212,18 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
                   summary.suspiciousTransactions,
                   summary.fraudTransactions
                 ],
-                backgroundColor: ['#238263', '#bc7b19', '#c33f4b'],
-                borderWidth: 0
+                backgroundColor: ['#157347', '#b45309', '#b91c1c'],
+                borderColor: '#ffffff',
+                borderWidth: 2
               }
             ]
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            cutout: '68%',
+            cutout: '64%',
             plugins: {
-              legend: { position: 'bottom' }
+              legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
             }
           }
         })

@@ -1,27 +1,36 @@
 <section class="page-heading">
   <div>
-    <span class="eyebrow">AI / ML PLATFORM · REGISTRY &amp; COMPARISON</span>
-    <h1>Quản lý mô hình &amp; A/B Testing</h1>
-    <p>So sánh 5 thuật toán trên Validation/Test, quản lý phiên bản MLflow Registry và phân luồng A/B.</p>
+    <span class="eyebrow">QUẢN TRỊ MÔ HÌNH · REGISTRY &amp; A/B TESTING</span>
+    <h1>Quản lý mô hình &amp; Phân luồng A/B</h1>
+    <p>So sánh hiệu năng thuật toán, quản lý phiên bản MLflow Registry, lịch sử thao tác và điều phối A/B Testing.</p>
   </div>
   <div class="heading-actions">
+    @if (lastUpdatedAt()) {
+    <span class="timestamp-meta">Cập nhật: {{ formatDateTime(lastUpdatedAt()) }}</span>
+    }
     @if (isManager() && registry()?.previous_version) {
-    <button type="button" class="button button-secondary" (click)="rollback()" [disabled]="actionLoading()">
-      ↺ Rollback ({{ registry()?.previous_version }})
+    <button type="button" class="button button-secondary" (click)="openRollbackModal()" [disabled]="actionLoading()">
+      Rollback ({{ registry()?.previous_version }})
     </button>
     }
     <button type="button" class="button button-secondary" (click)="loadAll()" [disabled]="loading()">
-      ↻ Tải lại
+      {{ loading() ? 'Đang tải…' : 'Làm mới dữ liệu' }}
     </button>
   </div>
 </section>
 
+@if (!isManager() && !loading()) {
+<div class="notice-bar">
+  <strong>Quyền xem chỉ đọc:</strong> Bạn có thể theo dõi chỉ số đánh giá và lịch sử phiên bản mô hình. Các thao tác kích hoạt, khôi phục và cấu hình phân luồng A/B chỉ dành cho tài khoản Quản lý.
+</div>
+}
+
 @if (errorMessage()) {
-<div class="alert" role="alert" style="margin-bottom: 1rem;">{{ errorMessage() }}</div>
+<div class="alert" role="alert">{{ errorMessage() }}</div>
 }
 
 @if (actionMessage()) {
-<div class="panel success-banner" role="status">{{ actionMessage() }}</div>
+<div class="success-banner" role="status">{{ actionMessage() }}</div>
 }
 
 @if (loading() && !metrics()) {
@@ -29,8 +38,8 @@
 } @else {
 
 @if (registry(); as reg) {
-<section class="panel section-card">
-  <div class="section-head">
+<section class="panel section-panel">
+  <div class="panel-header">
     <div>
       <span class="eyebrow">MODEL REGISTRY (MLFLOW)</span>
       <h2>Phiên bản mô hình đã đăng ký ({{ reg.registered_model_name }})</h2>
@@ -44,13 +53,15 @@
         <tr>
           <th>Phiên bản</th>
           <th>Mô hình</th>
-          <th>Features</th>
-          <th>Threshold</th>
-          <th>Test PR-AUC</th>
-          <th>Test F1</th>
+          <th class="num">Features</th>
+          <th class="num">Ngưỡng</th>
+          <th class="num">Test PR-AUC</th>
+          <th class="num">Test F1</th>
           <th>Trạng thái</th>
           <th>MLflow Run</th>
+          @if (isManager()) {
           <th>Thao tác</th>
+          }
         </tr>
       </thead>
       <tbody>
@@ -58,10 +69,10 @@
         <tr>
           <td><strong>{{ ver.version }}</strong></td>
           <td>{{ ver.model_name }}</td>
-          <td>{{ ver.feature_count }}</td>
-          <td>{{ formatNumber(ver.threshold, 4) }}</td>
-          <td>{{ formatPercent($any(ver.metrics['pr_auc'])) }}</td>
-          <td>{{ formatPercent($any(ver.metrics['f1_score'])) }}</td>
+          <td class="num">{{ ver.feature_count }}</td>
+          <td class="num">{{ formatNumber(ver.threshold, 4) }}</td>
+          <td class="num">{{ formatPercent($any(ver.metrics['pr_auc'])) }}</td>
+          <td class="num">{{ formatPercent($any(ver.metrics['f1_score'])) }}</td>
           <td>
             <span class="badge"
               [class]="ver.status === 'ACTIVE' ? 'badge-success' : (ver.status === 'CANDIDATE' ? 'badge-info' : 'badge-neutral')">
@@ -69,18 +80,18 @@
             </span>
           </td>
           <td class="mono-cell">{{ ver.mlflow_run_id ? ver.mlflow_run_id.slice(0, 10) + '…' : 'baseline' }}</td>
+          @if (isManager()) {
           <td>
-            @if (isManager() && ver.status !== 'ACTIVE') {
-            <button type="button" class="button button-primary btn-sm" (click)="promote(ver.version)"
+            @if (ver.status !== 'ACTIVE') {
+            <button type="button" class="button button-primary btn-sm" (click)="openPromoteModal(ver.version)"
               [disabled]="actionLoading()">
               Kích hoạt
             </button>
-            } @else if (ver.status === 'ACTIVE') {
-            <span class="muted">Đang chạy</span>
             } @else {
-            <span class="muted">Chỉ quản lý</span>
+            <span class="muted">Đang chạy</span>
             }
           </td>
+          }
         </tr>
         }
       </tbody>
@@ -90,8 +101,8 @@
 }
 
 @if (experiment(); as ab) {
-<section class="panel section-card">
-  <div class="section-head">
+<section class="panel section-panel">
+  <div class="panel-header">
     <div>
       <span class="eyebrow">A/B TESTING &amp; TRAFFIC ROUTING</span>
       <h2>So sánh Control vs Candidate trên lưu lượng thực tế</h2>
@@ -101,65 +112,67 @@
     </span>
   </div>
 
-  <p class="ab-note">{{ ab.note }}</p>
+  <div class="panel-body">
+    <p class="ab-note">{{ ab.note }}</p>
 
-  @if (isManager()) {
-  <div class="ab-form">
-    <div class="filter-group">
-      <label for="ab-ctrl">Control</label>
-      <select id="ab-ctrl" class="field-control" [(ngModel)]="abControl">
-        @for (ver of registryVersions(); track ver.version) {
-        <option [value]="ver.version">{{ ver.version }}</option>
-        }
-      </select>
+    @if (isManager()) {
+    <div class="ab-form">
+      <div class="filter-group">
+        <label for="ab-ctrl">Control</label>
+        <select id="ab-ctrl" class="field-control" [(ngModel)]="abControl">
+          @for (ver of registryVersions(); track ver.version) {
+          <option [value]="ver.version">{{ ver.version }}</option>
+          }
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="ab-cand">Candidate</label>
+        <select id="ab-cand" class="field-control" [(ngModel)]="abCandidate">
+          @for (ver of registryVersions(); track ver.version) {
+          <option [value]="ver.version">{{ ver.version }}</option>
+          }
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="ab-pct">% Traffic sang Candidate (0–100)</label>
+        <input id="ab-pct" class="field-control" type="number" min="0" max="100" [(ngModel)]="abTrafficPercent" />
+      </div>
+      <div class="filter-group">
+        <label for="ab-min">Mẫu tối thiểu / nhánh</label>
+        <input id="ab-min" class="field-control" type="number" min="10" [(ngModel)]="abMinSamples" />
+      </div>
+      <label class="ab-toggle">
+        <input type="checkbox" [(ngModel)]="abActive" /> Kích hoạt A/B Routing
+      </label>
+      <button type="button" class="button button-primary" (click)="saveAbConfig()" [disabled]="actionLoading()">
+        Lưu cấu hình A/B
+      </button>
     </div>
-    <div class="filter-group">
-      <label for="ab-cand">Candidate</label>
-      <select id="ab-cand" class="field-control" [(ngModel)]="abCandidate">
-        @for (ver of registryVersions(); track ver.version) {
-        <option [value]="ver.version">{{ ver.version }}</option>
-        }
-      </select>
-    </div>
-    <div class="filter-group">
-      <label for="ab-pct">% Traffic sang Candidate (0–100)</label>
-      <input id="ab-pct" class="field-control" type="number" min="0" max="100" [(ngModel)]="abTrafficPercent" />
-    </div>
-    <div class="filter-group">
-      <label for="ab-min">Mẫu tối thiểu / nhánh</label>
-      <input id="ab-min" class="field-control" type="number" min="10" [(ngModel)]="abMinSamples" />
-    </div>
-    <label class="ab-toggle">
-      <input type="checkbox" [(ngModel)]="abActive" /> Kích hoạt A/B Routing
-    </label>
-    <button type="button" class="button button-primary" (click)="saveAbConfig()" [disabled]="actionLoading()">
-      Lưu cấu hình A/B
-    </button>
+    }
   </div>
-  }
 
   @if (ab.variants.length > 0) {
-  <div class="table-wrap" style="margin-top: .9rem;">
+  <div class="table-wrap table-border-top">
     <table class="data-table">
       <thead>
         <tr>
           <th>Version</th>
-          <th>Số mẫu đã chấm</th>
-          <th>Dự đoán Fraud</th>
-          <th>Tỷ lệ Fraud</th>
-          <th>Xác suất TB</th>
-          <th>Độ trễ TB (ms)</th>
+          <th class="num">Số mẫu đã chấm</th>
+          <th class="num">Dự đoán Fraud</th>
+          <th class="num">Tỷ lệ Fraud</th>
+          <th class="num">Xác suất TB</th>
+          <th class="num">Độ trễ TB (ms)</th>
         </tr>
       </thead>
       <tbody>
         @for (v of ab.variants; track v.modelVersion) {
         <tr>
           <td><strong>{{ v.modelVersion }}</strong></td>
-          <td>{{ formatInteger(v.sampleCount) }}</td>
-          <td>{{ formatInteger(v.fraudPredictedCount) }}</td>
-          <td>{{ formatNumber(v.fraudRatePercent) }}%</td>
-          <td>{{ formatNumber(v.avgFraudProbability) }}%</td>
-          <td>{{ formatNumber(v.avgLatencyMs, 2) }} ms</td>
+          <td class="num">{{ formatInteger(v.sampleCount) }}</td>
+          <td class="num">{{ formatInteger(v.fraudPredictedCount) }}</td>
+          <td class="num">{{ formatNumber(v.fraudRatePercent) }}%</td>
+          <td class="num">{{ formatNumber(v.avgFraudProbability) }}%</td>
+          <td class="num">{{ formatNumber(v.avgLatencyMs, 2) }} ms</td>
         </tr>
         }
       </tbody>
@@ -170,31 +183,33 @@
 }
 
 @if (metrics()?.model_comparison; as comp) {
-<section class="panel section-card">
-  <div class="section-head">
+<section class="panel section-panel">
+  <div class="panel-header">
     <div>
-      <span class="eyebrow">BENCHMARK 5 THUẬT TOÁN (PIPELINE V2)</span>
+      <span class="eyebrow">SO SÁNH HIỆU NĂNG THUẬT TOÁN</span>
       <h2>Kết quả huấn luyện &amp; tối ưu ngưỡng trên tập Validation / Test</h2>
     </div>
-    <span class="badge badge-success">Winner: {{ comp.selected_model }} (thr={{ formatNumber(comp.selected_threshold, 4) }})</span>
+    <span class="badge badge-success">Đang chọn: {{ comp.selected_model }} (ngưỡng {{ formatNumber(comp.selected_threshold, 4) }})</span>
   </div>
-  <p class="ab-note">{{ comp.selection_rationale }}</p>
+  <div class="panel-body">
+    <p class="ab-note" style="margin-bottom: 0;">{{ comp.selection_rationale }}</p>
+  </div>
 
-  <div class="table-wrap">
+  <div class="table-wrap table-border-top">
     <table class="data-table">
       <thead>
         <tr>
           <th>Thuật toán</th>
           <th>Hướng tiếp cận</th>
-          <th>Ngưỡng (Val)</th>
-          <th>Val PR-AUC</th>
-          <th>Val F1</th>
-          <th>Test PR-AUC</th>
-          <th>Test ROC-AUC</th>
-          <th>Test Precision</th>
-          <th>Test Recall</th>
-          <th>Test F1</th>
-          <th>TP / FP / FN</th>
+          <th class="num">Ngưỡng (Val)</th>
+          <th class="num">Val PR-AUC</th>
+          <th class="num">Val F1</th>
+          <th class="num">Test PR-AUC</th>
+          <th class="num">Test ROC-AUC</th>
+          <th class="num">Test Precision</th>
+          <th class="num">Test Recall</th>
+          <th class="num">Test F1</th>
+          <th class="num">TP / FP / FN</th>
         </tr>
       </thead>
       <tbody>
@@ -207,15 +222,15 @@
             }
           </td>
           <td>{{ m.paradigm }}</td>
-          <td>{{ formatNumber(m.validation_metrics.threshold, 4) }}</td>
-          <td>{{ formatPercent(m.validation_metrics.pr_auc) }}</td>
-          <td>{{ formatPercent(m.validation_metrics.f1_score) }}</td>
-          <td><strong>{{ formatPercent(m.test_metrics.pr_auc) }}</strong></td>
-          <td>{{ formatPercent(m.test_metrics.roc_auc) }}</td>
-          <td>{{ formatPercent(m.test_metrics.precision) }}</td>
-          <td>{{ formatPercent(m.test_metrics.recall) }}</td>
-          <td><strong>{{ formatPercent(m.test_metrics.f1_score) }}</strong></td>
-          <td>
+          <td class="num">{{ formatNumber(m.validation_metrics.threshold, 4) }}</td>
+          <td class="num">{{ formatPercent(m.validation_metrics.pr_auc) }}</td>
+          <td class="num">{{ formatPercent(m.validation_metrics.f1_score) }}</td>
+          <td class="num"><strong>{{ formatPercent(m.test_metrics.pr_auc) }}</strong></td>
+          <td class="num">{{ formatPercent(m.test_metrics.roc_auc) }}</td>
+          <td class="num">{{ formatPercent(m.test_metrics.precision) }}</td>
+          <td class="num">{{ formatPercent(m.test_metrics.recall) }}</td>
+          <td class="num"><strong>{{ formatPercent(m.test_metrics.f1_score) }}</strong></td>
+          <td class="num">
             {{ m.test_metrics.confusion_matrix.true_positive }} /
             {{ m.test_metrics.confusion_matrix.false_positive }} /
             {{ m.test_metrics.confusion_matrix.false_negative }}
@@ -229,19 +244,72 @@
 }
 
 <section class="charts-grid">
-  <article class="panel chart-card">
-    <h2>So sánh PR-AUC, F1 và ROC-AUC trên Test (%)</h2>
-    <div class="chart-box"><canvas #comparisonCanvas aria-label="Biểu đồ so sánh 5 mô hình"></canvas></div>
+  <article class="panel">
+    <div class="panel-header">
+      <div>
+        <span class="eyebrow">SO SÁNH HIỆU NĂNG</span>
+        <h2>PR-AUC, F1 và ROC-AUC trên Test (%)</h2>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box"><canvas #comparisonCanvas aria-label="Biểu đồ so sánh 5 mô hình"></canvas></div>
+    </div>
   </article>
-  <article class="panel chart-card">
-    <h2>Top 10 đặc trưng quan trọng nhất (Global Importance)</h2>
-    <div class="chart-box"><canvas #importanceCanvas aria-label="Biểu đồ mức độ quan trọng đặc trưng"></canvas></div>
+  <article class="panel">
+    <div class="panel-header">
+      <div>
+        <span class="eyebrow">TOÀN MÔ HÌNH</span>
+        <h2>Top 10 đặc trưng quan trọng nhất (Global Importance)</h2>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box"><canvas #importanceCanvas aria-label="Biểu đồ mức độ quan trọng đặc trưng"></canvas></div>
+    </div>
   </article>
 </section>
 
+<section class="panel section-panel">
+  <div class="panel-header">
+    <div>
+      <span class="eyebrow">NHẬT KÝ VẬN HÀNH REGISTRY</span>
+      <h2>Lịch sử thao tác kích hoạt &amp; Rollback</h2>
+    </div>
+    <span class="badge badge-neutral">{{ registryHistory().length }} bản ghi</span>
+  </div>
+
+  @if (registryHistory().length === 0) {
+  <div class="empty-state"><strong>Chưa ghi nhận thao tác thay đổi phiên bản mô hình.</strong></div>
+  } @else {
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Thời điểm (UTC)</th>
+          <th>Hành động</th>
+          <th>Phiên bản / Chuyển đổi</th>
+          <th>Lý do / Ghi chú</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of registryHistory(); track $index) {
+        <tr>
+          <td class="num">{{ formatDateTime(item.timestamp) }}</td>
+          <td>
+            <span class="badge" [class]="historyActionBadgeClass(item.action)">{{ item.action }}</span>
+          </td>
+          <td class="mono-cell"><strong>{{ item.transition }}</strong></td>
+          <td>{{ item.reason }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  }
+</section>
+
 @if (registry()?.mlflow_runs?.length) {
-<section class="panel section-card">
-  <div class="section-head">
+<section class="panel section-panel">
+  <div class="panel-header">
     <div>
       <span class="eyebrow">MLFLOW TRACKING</span>
       <h2>Lịch sử thí nghiệm gần đây</h2>
@@ -254,9 +322,9 @@
           <th>Run Name</th>
           <th>Run ID</th>
           <th>Trạng thái</th>
-          <th>Val PR-AUC</th>
-          <th>Test PR-AUC</th>
-          <th>Test F1</th>
+          <th class="num">Val PR-AUC</th>
+          <th class="num">Test PR-AUC</th>
+          <th class="num">Test F1</th>
         </tr>
       </thead>
       <tbody>
@@ -265,9 +333,9 @@
           <td><strong>{{ run.run_name }}</strong></td>
           <td class="mono-cell">{{ run.run_id.slice(0, 12) }}…</td>
           <td><span class="badge badge-success">{{ run.status }}</span></td>
-          <td>{{ run.metrics['val_pr_auc'] !== undefined ? formatPercent(run.metrics['val_pr_auc']) : '—' }}</td>
-          <td>{{ run.metrics['test_pr_auc'] !== undefined ? formatPercent(run.metrics['test_pr_auc']) : '—' }}</td>
-          <td>{{ run.metrics['test_f1'] !== undefined ? formatPercent(run.metrics['test_f1']) : '—' }}</td>
+          <td class="num">{{ run.metrics['val_pr_auc'] !== undefined ? formatPercent(run.metrics['val_pr_auc']) : '—' }}</td>
+          <td class="num">{{ run.metrics['test_pr_auc'] !== undefined ? formatPercent(run.metrics['test_pr_auc']) : '—' }}</td>
+          <td class="num">{{ run.metrics['test_f1'] !== undefined ? formatPercent(run.metrics['test_f1']) : '—' }}</td>
         </tr>
         }
       </tbody>
@@ -275,4 +343,42 @@
   </div>
 </section>
 }
+}
+
+@if (pendingAction(); as modal) {
+<div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+  <div class="modal-dialog">
+    <div class="panel-header">
+      <div>
+        <span class="eyebrow">XÁC NHẬN THAO TÁC QUẢN TRỊ</span>
+        <h2 id="confirm-modal-title">
+          {{ modal.type === 'promote' ? 'Xác nhận kích hoạt mô hình' : 'Xác nhận Rollback mô hình' }}
+        </h2>
+      </div>
+    </div>
+    <div class="modal-body">
+      <p style="margin: 0;">
+        @if (modal.type === 'promote') {
+        Hệ thống sẽ chuyển mô hình chính đang phục vụ từ <strong>{{ modal.currentActive || '—' }}</strong> sang phiên bản <strong>{{ modal.targetVersion }}</strong>.
+        } @else {
+        Hệ thống sẽ khôi phục (Rollback) mô hình chính từ <strong>{{ modal.currentActive || '—' }}</strong> về phiên bản trước đó <strong>{{ modal.targetVersion }}</strong>.
+        }
+      </p>
+      <div>
+        <label class="field-label" for="modal-reason">Lý do thao tác (ghi vào nhật ký Registry)</label>
+        <input id="modal-reason" class="field-control" type="text" [(ngModel)]="actionReason"
+          [placeholder]="modal.type === 'promote' ? 'Ví dụ: Hiệu năng PR-AUC vượt trội trên tập Test' : 'Ví dụ: Khôi phục do tỷ lệ cảnh báo tăng bất thường'" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="button button-secondary" (click)="cancelModal()" [disabled]="actionLoading()">
+        Hủy bỏ
+      </button>
+      <button type="button" class="button" [class.button-primary]="modal.type === 'promote'"
+        [class.button-danger]="modal.type === 'rollback'" (click)="confirmModalAction()" [disabled]="actionLoading()">
+        {{ actionLoading() ? 'Đang xử lý…' : (modal.type === 'promote' ? 'Xác nhận kích hoạt' : 'Xác nhận Rollback') }}
+      </button>
+    </div>
+  </div>
+</div>
 }

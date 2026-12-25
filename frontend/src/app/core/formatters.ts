@@ -32,7 +32,7 @@ export function formatDateTime(value: string | null | undefined): string {
   }
   return new Intl.DateTimeFormat('vi-VN', {
     dateStyle: 'short',
-    timeStyle: 'short'
+    timeStyle: 'medium'
   }).format(date);
 }
 
@@ -91,11 +91,11 @@ export function txnStatusBadgeClass(status: string | null | undefined): string {
 export function alertStatusLabel(status: string | null | undefined): string {
   switch (status) {
     case 'MOI':
-      return 'Mới';
+      return 'Chưa xử lý';
     case 'DANG_XEM':
-      return 'Đang xem xét';
+      return 'Đang xử lý';
     case 'DA_DONG':
-      return 'Đã đóng';
+      return 'Đã xử lý';
     default:
       return status || '—';
   }

@@ -8,12 +8,12 @@ import {
   signal
 } from '@angular/core';
 import {
+  ArcElement,
   BarController,
   BarElement,
   CategoryScale,
   Chart,
   DoughnutController,
-  ArcElement,
   Legend,
   LinearScale,
   Tooltip
@@ -50,6 +50,7 @@ export class MonitoringPageComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly errorMessage = signal('');
   readonly summary = signal<MonitoringSummaryResponse | null>(null);
+  readonly lastUpdatedAt = signal<string | null>(null);
 
   readonly formatInteger = formatInteger;
   readonly formatNumber = formatNumber;
@@ -76,6 +77,7 @@ export class MonitoringPageComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (response) => {
           this.summary.set(response);
+          this.lastUpdatedAt.set(new Date().toISOString());
           setTimeout(() => this.renderCharts(response), 0);
         },
         error: (error: unknown) => this.errorMessage.set(httpErrorMessage(error))
@@ -115,8 +117,8 @@ export class MonitoringPageComponent implements OnInit, OnDestroy {
               {
                 label: 'Số giao dịch',
                 data: data.probability_distribution.map((b) => b.count),
-                backgroundColor: '#205da8',
-                borderRadius: 4
+                backgroundColor: '#1b5299',
+                borderRadius: 2
               }
             ]
           },
@@ -124,7 +126,10 @@ export class MonitoringPageComponent implements OnInit, OnDestroy {
             responsive: true,
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
-            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            scales: {
+              x: { grid: { display: false } },
+              y: { beginAtZero: true, grid: { color: '#e6ebf1' }, ticks: { precision: 0 } }
+            }
           }
         })
       );
@@ -141,7 +146,7 @@ export class MonitoringPageComponent implements OnInit, OnDestroy {
             datasets: [
               {
                 data: [r['THAP'] || 0, r['TRUNG_BINH'] || 0, r['CAO'] || 0],
-                backgroundColor: ['#238263', '#bc7b19', '#c33f4b'],
+                backgroundColor: ['#157347', '#b45309', '#b91c1c'],
                 borderWidth: 0
               }
             ]

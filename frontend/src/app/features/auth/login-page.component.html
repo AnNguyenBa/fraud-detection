@@ -2,30 +2,39 @@
   <section class="brand-panel">
     <div class="brand-lockup">
       <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none">
-          <path d="M16 3 27 7v8c0 7.2-4.8 12.1-11 14-6.2-1.9-11-6.8-11-14V7l11-4Z" stroke="currentColor" stroke-width="2" />
-          <path d="m10.5 16 3.5 3.5 7.5-8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M12 2.5 20.5 6v6c0 5.4-3.7 9.1-8.5 10.5C7.2 21.1 3.5 17.4 3.5 12V6L12 2.5Z" stroke="currentColor" stroke-width="1.8" />
+          <path d="m8.2 12.2 2.5 2.5 5.2-5.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" />
         </svg>
       </span>
-      <span><strong>Sentinel</strong><small>GIÁM SÁT GIAN LẬN</small></span>
+      <span>
+        <strong>SENTINEL</strong>
+        <small>ENTERPRISE FRAUD MONITORING</small>
+      </span>
     </div>
+
     <div class="brand-message">
-      <span class="eyebrow">GIÁM SÁT RỦI RO TÀI CHÍNH</span>
-      <h1>Minh bạch trong từng giao dịch.</h1>
-      <p>Không gian làm việc an toàn để rà soát điểm số mô hình và bảo vệ hoạt động tài chính.</p>
+      <span class="eyebrow">HỆ THỐNG QUẢN TRỊ RỦI RO GIAO DỊCH</span>
+      <h1>Cổng Giám sát &amp; Điều tra Gian lận</h1>
+      <p>Hệ thống nội bộ phục vụ giám sát giao dịch thời gian thực, xử lý cảnh báo rủi ro và quản trị phiên bản mô hình chấm điểm.</p>
     </div>
-    <div class="panel-foot">
-      <span class="security-seal" aria-hidden="true">✓</span>
-      <span>Được bảo vệ bằng cơ chế xác thực phiên Spring Security</span>
-    </div>
-    <div class="decorative-grid" aria-hidden="true"></div>
+
+    <table class="system-specs" aria-label="Thông tin vận hành hệ thống">
+      <tbody>
+        <tr><td>Phạm vi nghiệp vụ</td><td>Giám sát giao dịch &amp; Điều tra cảnh báo</td></tr>
+        <tr><td>Động cơ phân tích</td><td>Chấm điểm rủi ro đa lớp &amp; Giải thích đặc trưng</td></tr>
+        <tr><td>Kiểm soát truy cập</td><td>Phân quyền vai trò (QUAN_LY / NHAN_VIEN)</td></tr>
+      </tbody>
+    </table>
   </section>
 
   <section class="form-panel">
     <div class="login-card">
-      <span class="eyebrow">CHÀO MỪNG TRỞ LẠI</span>
-      <h2>Đăng nhập vào hệ thống</h2>
-      <p class="intro">Nhập thông tin tài khoản để tiếp tục.</p>
+      <div class="login-head">
+        <span class="eyebrow">XÁC THỰC NỘI BỘ</span>
+        <h2>Đăng nhập hệ thống</h2>
+        <p class="intro">Đăng nhập bằng tài khoản nghiệp vụ đã được cấp quyền truy cập.</p>
+      </div>
 
       @if (errorMessage()) {
         <div class="alert" role="alert">{{ errorMessage() }}</div>
@@ -70,15 +79,11 @@
         </div>
 
         <button class="button button-primary submit-button" type="submit" [disabled]="loading()">
-          @if (loading()) {
-            <span class="spinner" aria-hidden="true"></span>
-            <span>Đang xác thực…</span>
-          } @else {
-            <span>Đăng nhập</span><span aria-hidden="true">→</span>
-          }
+          {{ loading() ? 'Đang xác thực phiên…' : 'Đăng nhập hệ thống' }}
         </button>
       </form>
     </div>
-    <footer>Sentinel · Giám sát rủi ro <span>·</span> Chỉ dành cho người dùng nội bộ</footer>
+
+    <footer>Sentinel Fraud Monitoring · Phiên bản doanh nghiệp · Chỉ dành cho nhân sự được ủy quyền</footer>
   </section>
 </main>
