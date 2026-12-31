@@ -44,16 +44,27 @@ public class DashboardService {
                 Constant.RISK_MEDIUM,
                 Constant.RISK_HIGH
         );
-        for (Object[] row : txnScoreRepository.countLatestGroupedByRiskLevel()) {
-            if (row[0] != null && row[1] != null) {
-                txnsByRiskLevel.put(row[0].toString(), ((Number) row[1]).longValue());
-            }
-        }
 
-        long fraudTransactions = txnScoreRepository.countLatestFraudTransactions();
-        long normalTotal = txnScoreRepository.countLatestNormalTransactions();
-        long suspiciousTransactions = txnsByRiskLevel.getOrDefault(Constant.RISK_MEDIUM, 0L);
-        long lowRiskTransactions = txnsByRiskLevel.getOrDefault(Constant.RISK_LOW, 0L);
+        long lowRiskTransactions = 0L;
+        long suspiciousTransactions = 0L;
+        long highRiskTransactions = 0L;
+        long fraudTransactions = 0L;
+        long normalTotal = 0L;
+        BigDecimal totalRiskAmount = BigDecimal.ZERO;
+
+        List<Object[]> latestScoreMetrics = txnScoreRepository.aggregateLatestScoreMetrics();
+        if (latestScoreMetrics != null && !latestScoreMetrics.isEmpty() && latestScoreMetrics.get(0) != null) {
+            Object[] row = latestScoreMetrics.get(0);
+            lowRiskTransactions = toLong(row[0]);
+            suspiciousTransactions = toLong(row[1]);
+            highRiskTransactions = toLong(row[2]);
+            fraudTransactions = toLong(row[3]);
+            normalTotal = toLong(row[4]);
+            totalRiskAmount = toBigDecimal(row[5]);
+            txnsByRiskLevel.put(Constant.RISK_LOW, lowRiskTransactions);
+            txnsByRiskLevel.put(Constant.RISK_MEDIUM, suspiciousTransactions);
+            txnsByRiskLevel.put(Constant.RISK_HIGH, highRiskTransactions);
+        }
 
         long pendingTransactions = txnsByStatus.getOrDefault(Constant.TXN_STATUS_PENDING, 0L);
         long errorTransactions = txnsByStatus.getOrDefault(Constant.TXN_STATUS_ERROR, 0L);
@@ -104,11 +115,6 @@ public class DashboardService {
                 })
                 .toList();
 
-        BigDecimal totalRiskAmount = txnScoreRepository.sumLatestRiskTransactionAmount();
-        if (totalRiskAmount == null) {
-            totalRiskAmount = BigDecimal.ZERO;
-        }
-
         return new DashboardSummaryResponse(
                 totalTransactions,
                 lowRiskTransactions,
@@ -130,6 +136,20 @@ public class DashboardService {
 
     public Map<String, Object> getModelMetrics() {
         return scoringService.getModelMetrics();
+    }
+
+    private long toLong(Object value) {
+        return value instanceof Number number ? number.longValue() : 0L;
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value instanceof BigDecimal bd) {
+            return bd;
+        }
+        if (value instanceof Number number) {
+            return BigDecimal.valueOf(number.doubleValue());
+        }
+        return BigDecimal.ZERO;
     }
 
     private Map<String, Long> initializeMap(String... keys) {

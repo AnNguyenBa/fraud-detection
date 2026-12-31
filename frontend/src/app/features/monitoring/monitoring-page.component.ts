@@ -18,7 +18,7 @@ import {
   LinearScale,
   Tooltip
 } from 'chart.js';
-import { finalize } from 'rxjs';
+import { Subscription, finalize } from 'rxjs';
 import { MonitoringSummaryResponse } from '../../core/api.models';
 import { formatDateTime, formatInteger, formatNumber, formatPercent } from '../../core/formatters';
 import { httpErrorMessage } from '../../core/http-error-message';
@@ -58,27 +58,48 @@ export class MonitoringPageComponent implements OnInit, OnDestroy {
   readonly formatDateTime = formatDateTime;
 
   private charts: Chart[] = [];
+  private loadSub?: Subscription;
+  private chartTimerId: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
 
   ngOnInit(): void {
     this.loadSummary();
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    this.loadSub?.unsubscribe();
+    if (this.chartTimerId !== null) {
+      clearTimeout(this.chartTimerId);
+      this.chartTimerId = null;
+    }
     this.destroyCharts();
   }
 
   loadSummary(): void {
+    this.loadSub?.unsubscribe();
     this.loading.set(true);
     this.errorMessage.set('');
 
-    this.platformService
+    this.loadSub = this.platformService
       .getMonitoringSummary()
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: (response) => {
+          if (this.destroyed) {
+            return;
+          }
           this.summary.set(response);
           this.lastUpdatedAt.set(new Date().toISOString());
-          setTimeout(() => this.renderCharts(response), 0);
+          if (this.chartTimerId !== null) {
+            clearTimeout(this.chartTimerId);
+          }
+          this.chartTimerId = setTimeout(() => {
+            this.chartTimerId = null;
+            if (!this.destroyed) {
+              this.renderCharts(response);
+            }
+          }, 0);
         },
         error: (error: unknown) => this.errorMessage.set(httpErrorMessage(error))
       });

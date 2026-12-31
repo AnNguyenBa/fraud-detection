@@ -1,8 +1,10 @@
-# Giao diện Sentinel · Giám sát gian lận
+# Giao diện Sentinel · Giám sát Gian lận Thẻ tín dụng
 
-Ứng dụng Angular 20 kết nối với backend Spring Boot hiện có. Khởi chạy backend
-tại `http://localhost:8080`, sau đó khởi chạy ứng dụng tại
-`http://localhost:4200`:
+Ứng dụng Web **Angular 20** (Standalone Components, TypeScript 5.9, RxJS, Chart.js 4.6) tích hợp đầy đủ với Backend **Spring Boot 4.2.0** và dịch vụ **FastAPI ML Service**.
+
+## 1. Khởi chạy phát triển
+
+Khởi chạy ML Service (`http://127.0.0.1:8000`) và Spring Boot Backend (`http://localhost:8080`), sau đó chạy Frontend tại `http://localhost:4200`:
 
 ```powershell
 cd frontend
@@ -10,75 +12,32 @@ npm install
 npm start
 ```
 
-Proxy của Angular dev server chuyển tiếp request đến Spring Boot nhưng giữ
-nguyên origin `localhost:4200` trên trình duyệt. Xác thực sử dụng cookie phiên
-`JSESSIONID`. Khi triển khai, hãy phục vụ Angular và proxy backend qua cùng
-origin; proxy phát triển không thay thế reverse proxy production.
+Angular dev proxy (`proxy.conf.json`) chuyển tiếp mọi request `/api/**`, `/login`, `/logout` đến Spring Boot trên cùng origin `localhost:4200`. Xác thực sử dụng cookie phiên `JSESSIONID` (`HttpOnly`, `withCredentials`) kết hợp header `X-CSRF-TOKEN` — ứng dụng **không lưu token hay session ID trong `localStorage`/`sessionStorage`**.
 
-## Cấu hình backend
+## 2. 7 Phân hệ giao diện đã hoàn thiện
 
-Trước khi khởi chạy Spring Boot, hãy đặt `ORACLE_USERNAME`, `ORACLE_PASSWORD`
-và `ML_API_KEY` trong môi trường. `ORACLE_URL` mặc định trỏ đến Oracle XE cục
-bộ; có thể dùng `ML_SERVICE_URL`, `ML_CONNECT_TIMEOUT` và `ML_READ_TIMEOUT` để
-thay đổi địa chỉ ML và thời gian chờ (mili giây). Cấu hình cùng một ML API key
-cho Spring Boot và FastAPI. Thông tin xác thực không được lưu trong cấu hình
-backend.
+| Đường dẫn | Phân hệ | Chức năng chính |
+| :--- | :--- | :--- |
+| `/overview` | **Dashboard Tổng quan** | KPI tổng giao dịch, tổng giá trị rủi ro, biểu đồ chuỗi thời gian & phân bố rủi ro (Chart.js), điều khiển Live Stream. |
+| `/transactions` | **Quản lý Giao dịch** | Danh sách phân trang, tìm kiếm, lọc theo trạng thái/nguồn/mức rủi ro/số tiền; xem chi tiết `V1–V28`, lịch sử chấm điểm và SHAP. |
+| `/scoring` | **Chấm điểm & Live** | Nhập tay hoặc tải tệp CSV (tối đa 1.000 dòng/lô, kiểm định định dạng client), chấm điểm đơn/batch và mô phỏng luồng Live Stream. |
+| `/results` | **Kết quả & Giải thích XAI** | Hiển thị `fraud_probability`, `anomaly_score`, `rule_score`, `final_score`, Global Feature Importance & biểu đồ **Local SHAP** 2 chiều, xuất báo cáo CSV. |
+| `/alerts` | **Cảnh báo & Maker–Checker** | Hàng đợi cảnh báo rủi ro `CAO`, lịch sử rà soát và quy trình phê duyệt 2 cấp **MAKER** (`MOI → DANG_XEM`) / **CHECKER** (`DANG_XEM → DA_DONG`), xuất CSV. |
+| `/models` | **Quản trị Mô hình (MLOps)** | Quản lý phiên bản MLflow Registry (`v1`/`v2`), Promote/Rollback nóng (quyền `CHECKER`), bảng Benchmark 5 mô hình, cấu hình A/B Testing. |
+| `/monitoring` | **Giám sát Vận hành** | Theo dõi độ trễ `avg/p50/p95/max`, phân phối xác suất 10 khoảng, bảng chỉ số **PSI Data Drift** theo từng đặc trưng và đánh giá Ground-Truth thực tế. |
 
-## Tích hợp backend hiện có
+## 3. Tích hợp API & Phân quyền
 
-| Phương thức | Đường dẫn | Hợp đồng / hành vi |
-| --- | --- | --- |
-| GET | `/login` | Trang đăng nhập Spring; frontend đọc trường ẩn `_csrf`. |
-| POST | `/login` | Gửi `username`, `password`, `_csrf` dạng URL-encoded; tạo session Spring Security. |
-| GET | `/api/auth/me` | JSON `{ "username": "...", "roles": ["ROLE_..."] }`. |
-| POST | `/api/scoring/score` | Request JSON dạng batch; yêu cầu session và CSRF. |
-| POST | `/logout` | Đăng xuất Spring Security; yêu cầu CSRF và hủy session. |
+- Mọi request `/api/**` khi chưa xác thực nhận HTTP `401`; thiếu quyền hoặc sai CSRF nhận HTTP `403`.
+- Vai trò người dùng theo chuẩn kiểm soát nội bộ:
+  - **`MAKER`**: xem dashboard, giao dịch, chấm điểm, xử lý cảnh báo `MOI` và đẩy duyệt sang `DANG_XEM`.
+  - **`CHECKER`**: toàn quyền thẩm định & đóng cảnh báo (`DA_DONG`), đồng bộ nhãn Ground-Truth, và thao tác quản trị `/api/admin/**` (Promote/Rollback mô hình, cấu hình A/B Testing).
+- Mỗi yêu cầu chấm điểm nhận từ `1` đến `1.000` giao dịch (`time`, `amount`, `v1`–`v28` là số hữu hạn, `time`/`amount >= 0`). Backend xác thực, định tuyến A/B, gọi ML Service, tính luật nghiệp vụ và lưu bền vững vào Oracle Database XE 21c.
 
-Request thay đổi dữ liệu gửi CSRF header mặc định `X-CSRF-TOKEN`. Các request
-dùng `withCredentials`; ứng dụng không lưu token hoặc session identifier trong
-browser storage. Frontend chỉ gọi API Spring Boot; dịch vụ Python ML chỉ được
-backend truy cập.
-
-Request đến `/api/**` khi chưa xác thực nhận HTTP 401 thay vì bị chuyển hướng
-sang trang đăng nhập. Lỗi scoring trả JSON gồm `timestamp`, `status`, `error`,
-`message` và `path`. Thời gian chờ kết nối và đọc ML được cấu hình bởi
-`ml-service.connect-timeout` và `ml-service.read-timeout` (mili giây).
-
-Mỗi request scoring nhận từ 1 đến 1.000 giao dịch. Mỗi giao dịch phải có
-`time`, `amount` và `v1` đến `v28`; mọi giá trị phải là số JSON hữu hạn,
-`time`/`amount` không âm, không thiếu hoặc có field ngoài. Backend chuyển tiếp
-batch đã kiểm tra đến Python và trả kết quả, không lưu dữ liệu. Điểm bất thường
-và xác suất gian lận theo thang 0–100. Giao diện không tự gán mức rủi ro. Mức
-độ quan trọng của đặc trưng là thông tin toàn cục của mô hình, không phải lời
-giải thích riêng cho một giao dịch.
-
-Dữ liệu không hợp lệ trả HTTP 400. Request API chưa xác thực trả 401; session
-hoặc CSRF không hợp lệ có thể trả 403. Lỗi ML upstream được chuyển thành 502,
-503 hoặc 504; response không chứa nội dung lỗi upstream hay API key.
-
-## Backend còn cần bổ sung
-
-Đây chưa phải các REST API hoạt động trong backend đã kiểm tra. Giao diện không
-gọi đường dẫn tự suy đoán và không hiển thị dữ liệu production giả.
-
-| Chức năng | Công việc backend cần bổ sung |
-| --- | --- |
-| Bảng điều khiển | API thống kê có phân quyền: tổng giao dịch, số lượng theo kết quả nghiệp vụ, tỷ lệ phát hiện, chuỗi thời gian, phân bố xác suất và hoạt động đáng ngờ gần đây. |
-| Quản lý giao dịch | API danh sách có phân trang/tìm kiếm/lọc và API chi tiết, kèm điểm số và phiên bản mô hình. Controller hiện chưa có mapping. |
-| Lưu kết quả scoring | Lưu đầu vào cùng kết quả ML và cung cấp API lịch sử. Scoring hiện chỉ chuyển tiếp inference, chưa lưu. |
-| Quản lý tài khoản | Triển khai API danh sách/profile thực và các thao tác cần thiết. Handler `/api/users` và `/api/users/profile` hiện trả body rỗng; danh sách giới hạn cho `QUAN_LY`. Frontend chưa hiển thị trang quản lý tài khoản. |
-
-Các TypeScript interface cho dashboard và giao dịch chỉ là hợp đồng kiểu dữ liệu
-phục vụ tích hợp sau này, không đại diện cho API đã có.
-
-## Kiểm thử backend và frontend
-
-Từ thư mục `backend`, chạy `mvn test` sau khi đặt `ORACLE_USERNAME`,
-`ORACLE_PASSWORD` và `ML_API_KEY`; kiểm thử context kết nối đến Oracle và kiểm
-tra schema đã cấu hình. Unit test scoring dùng mock cho HTTP ML. Từ thư mục
-`frontend`, chạy:
+## 4. Kiểm thử & Build Production
 
 ```powershell
+cd frontend
 npm test -- --watch=false
 npm run build
 ```

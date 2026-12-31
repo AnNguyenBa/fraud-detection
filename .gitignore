@@ -29,3 +29,6 @@ Thumbs.db
 
 # ---- ML temporary request ----
 /ml-service/sample_request.json
+
+# ---- Local startup script logs ----
+/scripts/logs/

@@ -131,6 +131,7 @@ class InferenceMonitor:
         events_log_path: Path | None = DEFAULT_MONITORING_DIR / "inference_events.jsonl",
     ) -> None:
         self._lock = threading.Lock()
+        self._log_lock = threading.Lock()
         self.baseline_path = Path(baseline_path)
         self.events_log_path = Path(events_log_path) if events_log_path else None
         self.baseline_profile = self._load_baseline()
@@ -202,7 +203,7 @@ class InferenceMonitor:
                 "risk_counts": batch_risk,
             }
             self.recent_events.appendleft(event)
-            self._append_event_log(event)
+        self._append_event_log(event)
 
     def _buffer_transaction_features(self, tx: dict[str, Any]) -> None:
         amount = float(tx.get("amount", 0.0))
@@ -224,9 +225,10 @@ class InferenceMonitor:
         if self.events_log_path is None:
             return
         try:
-            self.events_log_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.events_log_path, "a", encoding="utf-8") as file:
-                file.write(json.dumps(event, ensure_ascii=False) + "\n")
+            with self._log_lock:
+                self.events_log_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(self.events_log_path, "a", encoding="utf-8") as file:
+                    file.write(json.dumps(event, ensure_ascii=False) + "\n")
         except Exception:
             pass
 

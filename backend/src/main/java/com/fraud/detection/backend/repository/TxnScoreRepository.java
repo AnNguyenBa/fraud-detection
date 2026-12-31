@@ -33,6 +33,18 @@ public interface TxnScoreRepository
     List<TxnScore> findByTxnIdInOrderByScoredAtDescIdDesc(Collection<Long> txnIds);
 
     @Query("""
+            select coalesce(sum(case when s.riskLevel = 'THAP' then 1 else 0 end), 0),
+                   coalesce(sum(case when s.riskLevel = 'TRUNG_BINH' then 1 else 0 end), 0),
+                   coalesce(sum(case when s.riskLevel = 'CAO' then 1 else 0 end), 0),
+                   coalesce(sum(case when (s.isFraud = 1 or s.riskLevel = 'CAO') then 1 else 0 end), 0),
+                   coalesce(sum(case when ((s.isFraud is null or s.isFraud = 0) and s.riskLevel <> 'CAO') then 1 else 0 end), 0),
+                   coalesce(sum(case when (s.isFraud = 1 or s.riskLevel in ('CAO', 'TRUNG_BINH')) then s.txn.amount else 0 end), 0)
+            from TxnScore s
+            where s.id = (select max(s2.id) from TxnScore s2 where s2.txn.id = s.txn.id)
+            """)
+    List<Object[]> aggregateLatestScoreMetrics();
+
+    @Query("""
             select s.riskLevel, count(s)
             from TxnScore s
             where s.id = (select max(s2.id) from TxnScore s2 where s2.txn.id = s.txn.id)

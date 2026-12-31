@@ -45,6 +45,7 @@ import java.util.UUID;
 public class ScoringService {
 
     private static final Logger logger = LoggerFactory.getLogger(ScoringService.class);
+    private static final ObjectMapper SHARED_OBJECT_MAPPER = new ObjectMapper();
     private static final Set<String> REQUIRED_FIELDS = createRequiredFields();
     private static final BigDecimal HIGH_AMOUNT_THRESHOLD = new BigDecimal("2000.00");
     private static final BigDecimal ELEVATED_AMOUNT_THRESHOLD = new BigDecimal("500.00");
@@ -79,7 +80,7 @@ public class ScoringService {
                 alertRepository,
                 experimentService,
                 createRequiresNewTemplate(transactionManager),
-                new ObjectMapper()
+                SHARED_OBJECT_MAPPER
         );
     }
 

@@ -55,13 +55,15 @@ public class TransactionService {
             "id", "timeSec", "amount", "status", "createdAt"
     );
 
+    private static final ObjectMapper SHARED_OBJECT_MAPPER = new ObjectMapper();
+
     private final TxnRepository txnRepository;
     private final TxnScoreRepository txnScoreRepository;
     private final ScoreRuleHitRepository scoreRuleHitRepository;
     private final AlertRepository alertRepository;
     private final AlertReviewRepository alertReviewRepository;
     private final ScoringService scoringService;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = SHARED_OBJECT_MAPPER;
 
     public TransactionDetailResponse createTransaction(TransactionCreateRequest request) {
         validateFiniteFeatures(request);
@@ -176,21 +178,46 @@ public class TransactionService {
     public TransactionDetailResponse getTransactionDetail(Long id) {
         Txn txn = txnRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch với ID: " + id));
+        return buildTransactionDetail(txn, null, null);
+    }
 
-        List<TxnScore> scoreEntities = txnScoreRepository.findByTxnIdOrderByScoredAtDescIdDesc(id);
+    @Transactional(readOnly = true)
+    public TransactionDetailResponse getTransactionDetailWithPreloadedAlert(
+            Txn txn,
+            Alert preloadedAlert,
+            AlertReviewResponse preloadedLatestReview
+    ) {
+        return buildTransactionDetail(txn, preloadedAlert, preloadedLatestReview);
+    }
+
+    private TransactionDetailResponse buildTransactionDetail(
+            Txn txn,
+            Alert preloadedAlert,
+            AlertReviewResponse preloadedLatestReview
+    ) {
+        List<TxnScore> scoreEntities = txnScoreRepository.findByTxnIdOrderByScoredAtDescIdDesc(txn.getId());
+        Map<Long, List<ScoreRuleHit>> hitsByScoreId = loadRuleHitsGroupedByScoreId(scoreEntities);
         List<TransactionScoreSummaryResponse> scoreHistory = scoreEntities.stream()
-                .map(score -> toScoreSummary(score, scoreRuleHitRepository.findByScoreId(score.getId())))
+                .map(score -> toScoreSummary(score, hitsByScoreId.getOrDefault(score.getId(), List.of())))
                 .toList();
 
         TransactionScoreSummaryResponse latestScore = scoreHistory.isEmpty() ? null : scoreHistory.get(0);
 
         AlertSummaryResponse alertSummary = null;
         if (!scoreEntities.isEmpty()) {
-            Alert alert = alertRepository.findByScoreId(scoreEntities.get(0).getId()).orElse(null);
-            if (alert != null) {
-                List<AlertReview> reviews = alertReviewRepository.findByAlertIdOrderByReviewedAtDesc(alert.getId());
-                AlertReviewResponse latestReview = reviews.isEmpty() ? null : toReviewResponse(reviews.get(0));
-                alertSummary = toAlertSummary(alert, latestReview);
+            Long latestScoreId = scoreEntities.get(0).getId();
+            if (preloadedAlert != null
+                    && preloadedAlert.getScore() != null
+                    && latestScoreId != null
+                    && latestScoreId.equals(preloadedAlert.getScore().getId())) {
+                alertSummary = toAlertSummary(preloadedAlert, preloadedLatestReview);
+            } else {
+                Alert alert = alertRepository.findByScoreId(latestScoreId).orElse(null);
+                if (alert != null) {
+                    List<AlertReview> reviews = alertReviewRepository.findByAlertIdOrderByReviewedAtDesc(alert.getId());
+                    AlertReviewResponse latestReview = reviews.isEmpty() ? null : toReviewResponse(reviews.get(0));
+                    alertSummary = toAlertSummary(alert, latestReview);
+                }
             }
         }
 
@@ -216,9 +243,31 @@ public class TransactionService {
         if (!txnRepository.existsById(txnId)) {
             throw new ResourceNotFoundException("Không tìm thấy giao dịch với ID: " + txnId);
         }
-        return txnScoreRepository.findByTxnIdOrderByScoredAtDescIdDesc(txnId).stream()
-                .map(score -> toScoreSummary(score, scoreRuleHitRepository.findByScoreId(score.getId())))
+        List<TxnScore> scoreEntities = txnScoreRepository.findByTxnIdOrderByScoredAtDescIdDesc(txnId);
+        Map<Long, List<ScoreRuleHit>> hitsByScoreId = loadRuleHitsGroupedByScoreId(scoreEntities);
+        return scoreEntities.stream()
+                .map(score -> toScoreSummary(score, hitsByScoreId.getOrDefault(score.getId(), List.of())))
                 .toList();
+    }
+
+    private Map<Long, List<ScoreRuleHit>> loadRuleHitsGroupedByScoreId(List<TxnScore> scores) {
+        if (scores == null || scores.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> scoreIds = scores.stream()
+                .map(TxnScore::getId)
+                .filter(id -> id != null)
+                .toList();
+        if (scoreIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<ScoreRuleHit>> grouped = new LinkedHashMap<>();
+        for (ScoreRuleHit hit : scoreRuleHitRepository.findByScoreIdIn(scoreIds)) {
+            if (hit.getScore() != null && hit.getScore().getId() != null) {
+                grouped.computeIfAbsent(hit.getScore().getId(), k -> new ArrayList<>()).add(hit);
+            }
+        }
+        return grouped;
     }
 
     public TransactionDetailResponse scoreExistingTransaction(Long txnId) {

@@ -101,14 +101,19 @@ public class AlertService {
         AlertReviewResponse latestReview = reviews.isEmpty() ? null : reviews.get(0);
         AlertSummaryResponse alertSummary = transactionService.toAlertSummary(alert, latestReview);
 
-        TransactionScoreSummaryResponse scoreSummary = transactionService.toScoreSummary(
-                alert.getScore(),
-                scoreRuleHitRepository.findByScoreId(alert.getScore().getId())
+        TransactionDetailResponse transactionDetail = transactionService.getTransactionDetailWithPreloadedAlert(
+                alert.getScore().getTxn(),
+                alert,
+                latestReview
         );
 
-        TransactionDetailResponse transactionDetail = transactionService.getTransactionDetail(
-                alert.getScore().getTxn().getId()
-        );
+        TransactionScoreSummaryResponse scoreSummary = transactionDetail.scoreHistory().stream()
+                .filter(s -> alert.getScore().getId() != null && alert.getScore().getId().equals(s.id()))
+                .findFirst()
+                .orElseGet(() -> transactionService.toScoreSummary(
+                        alert.getScore(),
+                        scoreRuleHitRepository.findByScoreId(alert.getScore().getId())
+                ));
 
         return new AlertDetailResponse(alertSummary, transactionDetail, scoreSummary, reviews);
     }

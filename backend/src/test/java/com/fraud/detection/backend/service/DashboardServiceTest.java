@@ -29,14 +29,9 @@ class DashboardServiceTest {
                 new Object[]{Constant.TXN_STATUS_PENDING, 3L},
                 new Object[]{Constant.TXN_STATUS_ERROR, 2L}
         ));
-        when(txnScoreRepository.countLatestGroupedByRiskLevel()).thenReturn(List.of(
-                new Object[]{Constant.RISK_LOW, 80L},
-                new Object[]{Constant.RISK_MEDIUM, 10L},
-                new Object[]{Constant.RISK_HIGH, 5L}
+        when(txnScoreRepository.aggregateLatestScoreMetrics()).thenReturn(List.<Object[]>of(
+                new Object[]{80L, 10L, 5L, 5L, 90L, new BigDecimal("12500.50")}
         ));
-        when(txnScoreRepository.countLatestFraudTransactions()).thenReturn(5L);
-        when(txnScoreRepository.countLatestNormalTransactions()).thenReturn(90L);
-        when(txnScoreRepository.sumLatestRiskTransactionAmount()).thenReturn(new BigDecimal("12500.50"));
         when(alertRepository.count()).thenReturn(5L);
         when(alertRepository.countGroupedByStatus()).thenReturn(List.of(
                 new Object[]{Constant.ALERT_STATUS_NEW, 2L},

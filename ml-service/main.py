@@ -17,6 +17,7 @@ import logging
 import math
 import os
 import secrets
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -145,6 +146,7 @@ async def lifespan(app: FastAPI):
     logger.info("Đang khởi động Fraud Detection ML Service...")
     app.state.registry = ModelRegistryManager()
     app.state.monitor = InferenceMonitor()
+    app.state.model_lock = threading.Lock()
     app.state.model_cache = {}
     app.state.model_package = None
     app.state.model_error = None
@@ -230,26 +232,35 @@ def _require_loaded_model(request: Request, requested_version: str | None = None
     if requested_version in cache:
         return cache[requested_version]
 
-    registry: ModelRegistryManager = request.app.state.registry
-    state = registry.get_state()
-    versions = state.get("versions", {})
-    if requested_version not in versions:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Không tìm thấy model version '{requested_version}'.",
-        )
+    model_lock = getattr(request.app.state, "model_lock", None)
+    if model_lock is None:
+        model_lock = threading.Lock()
+        request.app.state.model_lock = model_lock
 
-    artifact_path = _validate_artifact_path(versions[requested_version]["artifact_path"])
-    try:
-        loaded = load_model(artifact_path, version_override=requested_version)
-        cache[requested_version] = loaded
-        return loaded
-    except Exception as exc:
-        logger.exception("Không thể nạp model version '%s'", requested_version)
-        raise HTTPException(
-            status_code=503,
-            detail=f"Không thể nạp model version '{requested_version}'.",
-        ) from exc
+    with model_lock:
+        if requested_version in cache:
+            return cache[requested_version]
+
+        registry: ModelRegistryManager = request.app.state.registry
+        state = registry.get_state()
+        versions = state.get("versions", {})
+        if requested_version not in versions:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Không tìm thấy model version '{requested_version}'.",
+            )
+
+        artifact_path = _validate_artifact_path(versions[requested_version]["artifact_path"])
+        try:
+            loaded = load_model(artifact_path, version_override=requested_version)
+            cache[requested_version] = loaded
+            return loaded
+        except Exception as exc:
+            logger.exception("Không thể nạp model version '%s'", requested_version)
+            raise HTTPException(
+                status_code=503,
+                detail=f"Không thể nạp model version '{requested_version}'.",
+            ) from exc
 
 
 def _validate_artifact_path(raw_path: str) -> Path:
@@ -394,14 +405,18 @@ def promote_model(request: Request, body: RegistryActionRequest):
 
     registry: ModelRegistryManager = request.app.state.registry
     target = body.version.strip()
+    model_lock = getattr(request.app.state, "model_lock", None) or threading.Lock()
     try:
-        state = registry.promote_version(target, reason=body.reason)
-        artifact_path = _validate_artifact_path(state["versions"][target]["artifact_path"])
-        loaded = load_model(artifact_path, version_override=target)
-        request.app.state.model_package = loaded
-        request.app.state.model_error = None
-        request.app.state.model_cache[target] = loaded
-        return state
+        with model_lock:
+            state = registry.promote_version(target, reason=body.reason)
+            artifact_path = _validate_artifact_path(state["versions"][target]["artifact_path"])
+            loaded = request.app.state.model_cache.get(target)
+            if loaded is None:
+                loaded = load_model(artifact_path, version_override=target)
+                request.app.state.model_cache[target] = loaded
+            request.app.state.model_package = loaded
+            request.app.state.model_error = None
+            return state
     except FileNotFoundError as exc:
         logger.warning("Promote model failed - artifact missing for %s: %s", target, exc)
         raise HTTPException(status_code=404, detail=f"Không tìm thấy tệp mô hình cho phiên bản '{target}'.") from exc
@@ -414,15 +429,20 @@ def rollback_model(request: Request, body: RegistryActionRequest | None = None):
     registry: ModelRegistryManager = request.app.state.registry
     target = body.version.strip() if (body and body.version) else None
     reason = body.reason if body else ""
+    model_lock = getattr(request.app.state, "model_lock", None) or threading.Lock()
+    active = target or "previous"
     try:
-        state = registry.rollback_version(target_version=target, reason=reason)
-        active = state["active_version"]
-        artifact_path = _validate_artifact_path(state["versions"][active]["artifact_path"])
-        loaded = load_model(artifact_path, version_override=active)
-        request.app.state.model_package = loaded
-        request.app.state.model_error = None
-        request.app.state.model_cache[active] = loaded
-        return state
+        with model_lock:
+            state = registry.rollback_version(target_version=target, reason=reason)
+            active = state["active_version"]
+            artifact_path = _validate_artifact_path(state["versions"][active]["artifact_path"])
+            loaded = request.app.state.model_cache.get(active)
+            if loaded is None:
+                loaded = load_model(artifact_path, version_override=active)
+                request.app.state.model_cache[active] = loaded
+            request.app.state.model_package = loaded
+            request.app.state.model_error = None
+            return state
     except FileNotFoundError as exc:
         logger.warning("Rollback model failed - artifact missing for %s: %s", active, exc)
         raise HTTPException(status_code=404, detail="Không tìm thấy tệp mô hình để khôi phục.") from exc

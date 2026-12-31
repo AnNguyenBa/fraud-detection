@@ -1,0 +1,158 @@
+name: CI — Fraud Detection Platform
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  ml-service-tests:
+    name: ML Service (Python Pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml-service
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install ML Service dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi uvicorn pydantic numpy pandas scikit-learn scipy joblib shap mlflow pytest httpx
+
+      - name: Ensure test model artifact exists for CI
+        run: |
+          python - <<'EOF'
+          import json
+          from pathlib import Path
+          import joblib
+          import numpy as np
+          import pandas as pd
+          from sklearn.ensemble import IsolationForest, RandomForestClassifier
+          from sklearn.preprocessing import StandardScaler
+
+          models_dir = Path("models")
+          models_dir.mkdir(parents=True, exist_ok=True)
+          v1_path = models_dir / "fraud_detection_v1.joblib"
+
+          if not v1_path.is_file():
+              rng = np.random.default_rng(42)
+              feature_cols = ["Amount"] + [f"V{i}" for i in range(1, 29)]
+              n_normal, n_fraud = 150, 15
+              X_norm = rng.normal(0.0, 1.0, size=(n_normal, len(feature_cols)))
+              X_norm[:, 0] = np.abs(X_norm[:, 0]) * 50.0 + 10.0
+              X_fraud = rng.normal(-2.5, 1.2, size=(n_fraud, len(feature_cols)))
+              X_fraud[:, 0] = np.abs(X_fraud[:, 0]) * 300.0 + 200.0
+              X = np.vstack([X_norm, X_fraud])
+              y = np.array([0] * n_normal + [1] * n_fraud)
+
+              df = pd.DataFrame(X, columns=feature_cols)
+              scaler = StandardScaler().fit(df)
+              X_scaled = scaler.transform(df)
+
+              rf = RandomForestClassifier(
+                  n_estimators=20, max_depth=6, class_weight="balanced_subsample", random_state=42
+              ).fit(X, y)
+              iso = IsolationForest(n_estimators=20, contamination="auto", random_state=42).fit(X_scaled)
+              train_scores = np.sort(iso.score_samples(X_scaled))
+              iso_threshold = float(np.quantile(train_scores, 0.02))
+              importances = {col: float(imp) for col, imp in zip(feature_cols, rf.feature_importances_)}
+
+              bundle = {
+                  "model_version": "v1",
+                  "feature_columns": feature_cols,
+                  "scaler": scaler,
+                  "random_forest": rf,
+                  "supervised_model": rf,
+                  "supervised_threshold": 0.5,
+                  "random_forest_threshold": 0.5,
+                  "selected_model_uses_scaled": False,
+                  "feature_importances": importances,
+                  "isolation_forest": iso,
+                  "sorted_train_scores": train_scores,
+                  "isolation_threshold": iso_threshold,
+                  "isolation_alert_rate": 0.02,
+              }
+              joblib.dump(bundle, v1_path)
+
+              state_path = models_dir / "registry_state.json"
+              state = {
+                  "active_version": "v1",
+                  "previous_version": None,
+                  "tracking_uri": f"sqlite:///{(Path.cwd() / 'mlflow.db').as_posix()}",
+                  "registered_model_name": "fraud_detection_ensemble",
+                  "versions": {
+                      "v1": {
+                          "version": "v1",
+                          "model_name": "random_forest_29_features",
+                          "artifact_path": str(v1_path.resolve()),
+                          "dataset_version": "v1-ci",
+                          "feature_count": 29,
+                          "threshold": 0.5,
+                          "status": "ACTIVE",
+                          "metrics": {"pr_auc": 0.82, "f1_score": 0.82},
+                      }
+                  },
+                  "history": [],
+              }
+              state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+              print("Generated synthetic CI model bundle at", v1_path)
+          EOF
+
+      - name: Run Pytest suite
+        env:
+          ML_API_KEY: ci-test-api-key
+        run: python -m pytest -v
+
+  backend-tests:
+    name: Backend (Spring Boot Unit Tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Run Maven unit tests
+        run: |
+          chmod +x mvnw
+          ./mvnw -B test -Dtest='!BackendApplicationTests'
+
+  frontend-build:
+    name: Frontend (Angular 20 Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Angular application
+        run: npm run build

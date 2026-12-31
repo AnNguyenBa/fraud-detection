@@ -90,6 +90,9 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
 
   private charts: Chart[] = [];
   private streamSub?: Subscription;
+  private loadSub?: Subscription;
+  private chartTimerId: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
 
   ngOnInit(): void {
     this.loadDashboard();
@@ -99,7 +102,13 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.streamSub?.unsubscribe();
+    this.loadSub?.unsubscribe();
+    if (this.chartTimerId !== null) {
+      clearTimeout(this.chartTimerId);
+      this.chartTimerId = null;
+    }
     this.destroyCharts();
   }
 
@@ -125,12 +134,13 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
   }
 
   loadDashboard(silent = false): void {
+    this.loadSub?.unsubscribe();
     if (!silent) {
       this.loading.set(true);
     }
     this.errorMessage.set('');
 
-    forkJoin({
+    this.loadSub = forkJoin({
       summary: this.dashboardService.getSummary(),
       alerts: this.alertService.list({ page: 0, size: 6 }),
       transactions: this.transactionService.list({
@@ -143,11 +153,22 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: ({ summary, alerts, transactions }) => {
+          if (this.destroyed) {
+            return;
+          }
           this.summary.set(summary);
           this.recentAlerts.set(alerts.items ?? []);
           this.recentTransactions.set(transactions.items ?? []);
           this.lastUpdatedAt.set(new Date().toISOString());
-          setTimeout(() => this.renderCharts(summary), 0);
+          if (this.chartTimerId !== null) {
+            clearTimeout(this.chartTimerId);
+          }
+          this.chartTimerId = setTimeout(() => {
+            this.chartTimerId = null;
+            if (!this.destroyed) {
+              this.renderCharts(summary, !silent);
+            }
+          }, 0);
         },
         error: (error: unknown) => {
           this.errorMessage.set(httpErrorMessage(error));
@@ -162,7 +183,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
     this.charts = [];
   }
 
-  private renderCharts(summary: DashboardSummary): void {
+  private renderCharts(summary: DashboardSummary, animate = true): void {
     this.destroyCharts();
 
     if (this.timeSeriesCanvas && summary.timeSeries.length > 0) {
@@ -189,6 +210,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            animation: animate ? undefined : false,
             plugins: {
               legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12 } } }
             },
@@ -234,6 +256,7 @@ export class DashboardPageComponent implements OnInit, OnDestroy {
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            animation: animate ? undefined : false,
             cutout: '64%',
             plugins: {
               legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }

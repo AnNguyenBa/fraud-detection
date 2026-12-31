@@ -46,6 +46,8 @@ TOP_FEATURE_COUNT = 5
 INPUT_COLUMNS = ["time", "amount"] + [
     f"v{i}" for i in range(1, 29)
 ]
+INPUT_COLUMNS_SET = frozenset(INPUT_COLUMNS)
+_METRICS_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
 
 
 def resolve_model_path(model_path=None) -> Path:
@@ -148,6 +150,8 @@ def load_model(model_path=None, version_override: str | None = None) -> dict[str
         )
 
     package["sorted_train_scores"] = sorted_scores
+    package["_cached_top_features"] = get_top_features(package["feature_importances"])
+    package["_feature_lookup"] = [feature.lower() for feature in package["feature_columns"]]
     return package
 
 
@@ -168,7 +172,7 @@ def validate_transaction(transaction) -> dict[str, float]:
     if missing_columns:
         raise ValueError(f"Thiếu các trường: {missing_columns}")
 
-    extra_columns = sorted(set(transaction.keys()) - set(INPUT_COLUMNS))
+    extra_columns = sorted(set(transaction.keys()) - INPUT_COLUMNS_SET)
     if extra_columns:
         raise ValueError(f"Trường không hợp lệ: {extra_columns}")
 
@@ -231,6 +235,12 @@ def scale_features(X_raw, scaler) -> np.ndarray:
     feature_names = list(scaler.feature_names_in_)
     if len(feature_names) != X_raw.shape[1]:
         raise ValueError("Số feature đầu vào không khớp với Scaler.")
+
+    if hasattr(scaler, "mean_") and hasattr(scaler, "scale_"):
+        mean = np.asarray(scaler.mean_, dtype=np.float64)
+        scale = np.asarray(scaler.scale_, dtype=np.float64)
+        safe_scale = np.where(scale == 0.0, 1.0, scale)
+        return (np.asarray(X_raw, dtype=np.float64) - mean) / safe_scale
 
     X_dataframe = pd.DataFrame(X_raw, columns=feature_names)
     return scaler.transform(X_dataframe)
@@ -360,7 +370,7 @@ def _score_feature_matrix(X_raw_batch: np.ndarray, package: dict[str, Any]) -> l
 
     fraud_probs = _calculate_batch_fraud_probabilities(supervised_model, X_model_input)
     local_explanations, explanation_method, _ = explain_batch(X_model_input, package)
-    top_features = get_top_features(package["feature_importances"])
+    top_features = package.get("_cached_top_features") or get_top_features(package["feature_importances"])
 
     threshold_used = float(package.get("supervised_threshold", package.get("random_forest_threshold", 0.5)))
     isolation_threshold = float(package.get("isolation_threshold", -0.65))
@@ -408,15 +418,24 @@ def score_transactions(transactions, package) -> list[dict[str, Any]]:
     if len(transactions) > MAX_BATCH_SIZE:
         raise ValueError(f"Mỗi batch tối đa {MAX_BATCH_SIZE} giao dịch.")
 
-    feature_vectors = []
+    feature_columns = package["feature_columns"]
+    feature_lookup = package.get("_feature_lookup") or [f.lower() for f in feature_columns]
+    n_rows = len(transactions)
+    n_cols = len(feature_lookup)
+    X_raw_batch = np.empty((n_rows, n_cols), dtype=np.float64)
+
     for index, transaction in enumerate(transactions):
         try:
-            vector = build_feature_vector(transaction, package["feature_columns"])
-            feature_vectors.append(vector[0])
+            values = validate_transaction(transaction)
+            values["logamount"] = math.log1p(values["amount"])
+            values["timehourofday"] = (values["time"] % 86400.0) / 3600.0
+            for col_idx, input_name in enumerate(feature_lookup):
+                if input_name not in values:
+                    raise ValueError(f"Không tìm thấy feature: {input_name}")
+                X_raw_batch[index, col_idx] = values[input_name]
         except (ValueError, TypeError) as error:
             raise ValueError(f"Giao dịch tại vị trí {index} không hợp lệ: {error}") from error
 
-    X_raw_batch = np.vstack(feature_vectors)
     return _score_feature_matrix(X_raw_batch, package)
 
 
@@ -431,15 +450,39 @@ def _read_json_if_exists(path: Path) -> dict[str, Any] | None:
         return json.load(file)
 
 
+def _file_mtime_ns(path: Path) -> int | None:
+    try:
+        return path.stat().st_mtime_ns if path.is_file() else None
+    except OSError:
+        return None
+
+
 def load_model_metrics(outputs_dir=OUTPUT_DIR) -> dict[str, Any]:
-    """Đọc các chỉ số đánh giá mô hình, so sánh đa mô hình và thông tin tập dữ liệu."""
+    """Đọc các chỉ số đánh giá mô hình, so sánh đa mô hình và thông tin tập dữ liệu (có cache theo mtime)."""
     outputs_dir = Path(outputs_dir)
-    rf_metrics = _read_json_if_exists(outputs_dir / "random_forest_metrics.json")
-    if_metrics = _read_json_if_exists(outputs_dir / "isolation_forest_metrics.json")
-    model_comparison = _read_json_if_exists(outputs_dir / "experiments" / "model_comparison.json")
+    rf_path = outputs_dir / "random_forest_metrics.json"
+    if_path = outputs_dir / "isolation_forest_metrics.json"
+    comp_path = outputs_dir / "experiments" / "model_comparison.json"
+    split_path = outputs_dir / "time_split_summary.csv"
+    importance_path = outputs_dir / "random_forest_feature_importance.csv"
+
+    cache_key = (
+        str(outputs_dir.resolve()),
+        _file_mtime_ns(rf_path),
+        _file_mtime_ns(if_path),
+        _file_mtime_ns(comp_path),
+        _file_mtime_ns(split_path),
+        _file_mtime_ns(importance_path),
+    )
+    cached = _METRICS_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    rf_metrics = _read_json_if_exists(rf_path)
+    if_metrics = _read_json_if_exists(if_path)
+    model_comparison = _read_json_if_exists(comp_path)
 
     dataset_summary = None
-    split_path = outputs_dir / "time_split_summary.csv"
     if split_path.is_file():
         with open(split_path, "r", encoding="utf-8") as file:
             rows = list(csv.DictReader(file))
@@ -457,7 +500,6 @@ def load_model_metrics(outputs_dir=OUTPUT_DIR) -> dict[str, Any]:
                 }
 
     feature_importances = []
-    importance_path = outputs_dir / "random_forest_feature_importance.csv"
     if importance_path.is_file():
         with open(importance_path, "r", encoding="utf-8") as file:
             for row in csv.DictReader(file):
@@ -468,10 +510,14 @@ def load_model_metrics(outputs_dir=OUTPUT_DIR) -> dict[str, Any]:
                     }
                 )
 
-    return {
+    result = {
         "random_forest": rf_metrics,
         "isolation_forest": if_metrics,
         "dataset_summary": dataset_summary,
         "feature_importances": feature_importances[:10],
         "model_comparison": model_comparison,
     }
+    if len(_METRICS_CACHE) > 16:
+        _METRICS_CACHE.clear()
+    _METRICS_CACHE[cache_key] = result
+    return result

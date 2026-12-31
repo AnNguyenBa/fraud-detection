@@ -82,9 +82,13 @@ class TransactionServiceTest {
                         10L, 20L, 30L, new BigDecimal("70.00"), new BigDecimal("86.60"), LocalDateTime.now()
                 ))
         ));
+        ScoreRuleHit ruleHit = new ScoreRuleHit();
+        ruleHit.setScore(score);
+        ruleHit.setRuleCode("ML_FRAUD_PREDICTION");
+        ruleHit.setPoints(new BigDecimal("40.00"));
         when(txnRepository.findById(10L)).thenReturn(Optional.of(txn));
         when(txnScoreRepository.findByTxnIdOrderByScoredAtDescIdDesc(10L)).thenReturn(List.of(score));
-        when(scoreRuleHitRepository.findByScoreId(20L)).thenReturn(List.of(new ScoreRuleHit()));
+        when(scoreRuleHitRepository.findByScoreIdIn(List.of(20L))).thenReturn(List.of(ruleHit));
         when(alertRepository.findByScoreId(20L)).thenReturn(Optional.empty());
 
         TransactionDetailResponse detail = transactionService.createTransaction(sampleCreateRequest(true));
