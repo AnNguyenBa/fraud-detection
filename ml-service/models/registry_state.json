@@ -1,6 +1,6 @@
 {
-  "active_version": "v2",
-  "previous_version": "v1",
+  "active_version": "v1",
+  "previous_version": "v2",
   "tracking_uri": "sqlite:///C:/Users/PC/fraud-detection/ml-service/mlflow.db",
   "registered_model_name": "fraud_detection_ensemble",
   "versions": {
@@ -11,7 +11,7 @@
       "dataset_version": "v1",
       "feature_count": 29,
       "threshold": 0.5,
-      "status": "ARCHIVED",
+      "status": "ACTIVE",
       "metrics": {
         "pr_auc": 0.8193963052317854,
         "roc_auc": 0.9575074563022601,
@@ -32,7 +32,7 @@
       "dataset_version": "v2-76274b691b16",
       "feature_count": 31,
       "threshold": 0.346123,
-      "status": "ACTIVE",
+      "status": "ARCHIVED",
       "metrics": {
         "val_pr_auc": 0.773485,
         "val_f1_score": 0.843137,
@@ -81,6 +81,13 @@
       "to_version": "v2",
       "reason": "Promoted from Model Management console",
       "timestamp_utc": "2026-12-25T04:32:27.264606+00:00"
+    },
+    {
+      "action": "ROLLBACK",
+      "from_version": "v2",
+      "to_version": "v1",
+      "reason": "Rollback from Model Management console",
+      "timestamp_utc": "2026-12-25T12:13:39.861809+00:00"
     }
   ]
 }

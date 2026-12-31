@@ -67,24 +67,26 @@ class AlertAndReviewServiceTest {
         when(alertRepository.save(any(Alert.class))).thenAnswer(inv -> inv.getArgument(0));
         when(alertReviewRepository.findByAlertIdOrderByReviewedAtDesc(1L)).thenReturn(List.of());
 
-        AlertSummaryResponse updated = alertService.updateAlertStatus(1L, new AlertStatusUpdateRequest("dang_xem"));
+        // Maker đẩy duyệt: MOI -> DANG_XEM (Chờ duyệt)
+        AlertSummaryResponse updated = alertService.updateAlertStatus(1L, new AlertStatusUpdateRequest("dang_xem"), false);
         assertEquals(Constant.ALERT_STATUS_REVIEWING, updated.status());
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> alertService.updateAlertStatus(1L, new AlertStatusUpdateRequest("INVALID"))
+                () -> alertService.updateAlertStatus(1L, new AlertStatusUpdateRequest("INVALID"), false)
         );
     }
 
     @Test
     void createsReviewAndClosesAlertOnFraudVerdict() {
-        Alert alert = sampleAlert(5L, Constant.ALERT_STATUS_NEW);
+        // Hồ sơ phải đang ở trạng thái Chờ duyệt (DANG_XEM) thì Checker mới được duyệt
+        Alert alert = sampleAlert(5L, Constant.ALERT_STATUS_REVIEWING);
         AppUser user = new AppUser();
         user.setId(2L);
-        user.setUsername("analyst");
+        user.setUsername("checker01");
 
         when(alertRepository.findById(5L)).thenReturn(Optional.of(alert));
-        when(appUserRepository.findByUsername("analyst")).thenReturn(Optional.of(user));
+        when(appUserRepository.findByUsername("checker01")).thenReturn(Optional.of(user));
         when(alertRepository.save(any(Alert.class))).thenAnswer(inv -> inv.getArgument(0));
         when(alertReviewRepository.save(any(AlertReview.class))).thenAnswer(inv -> {
             AlertReview review = inv.getArgument(0);
@@ -95,11 +97,12 @@ class AlertAndReviewServiceTest {
         AlertReviewResponse response = reviewService.createReview(
                 5L,
                 new AlertReviewCreateRequest("GIAN_LAN", "Confirmed fraud", null),
-                "analyst"
+                "checker01",
+                true
         );
 
         assertEquals(99L, response.id());
-        assertEquals("analyst", response.reviewerUsername());
+        assertEquals("checker01", response.reviewerUsername());
         assertEquals(Constant.VERDICT_FRAUD, response.verdict());
         assertEquals(Constant.ALERT_STATUS_CLOSED, alert.getStatus());
         assertEquals(1, alert.getScore().getTxn().getClassLabel());
@@ -108,13 +111,13 @@ class AlertAndReviewServiceTest {
 
     @Test
     void feedbackLoopSetsNormalClassLabelZeroAndSkipsWhenNeedMoreInfo() {
-        Alert alert = sampleAlert(6L, Constant.ALERT_STATUS_NEW);
+        Alert alert = sampleAlert(6L, Constant.ALERT_STATUS_REVIEWING);
         AppUser user = new AppUser();
         user.setId(3L);
-        user.setUsername("manager");
+        user.setUsername("checker01");
 
         when(alertRepository.findById(6L)).thenReturn(Optional.of(alert));
-        when(appUserRepository.findByUsername("manager")).thenReturn(Optional.of(user));
+        when(appUserRepository.findByUsername("checker01")).thenReturn(Optional.of(user));
         when(alertRepository.save(any(Alert.class))).thenAnswer(inv -> inv.getArgument(0));
         when(alertReviewRepository.save(any(AlertReview.class))).thenAnswer(inv -> {
             AlertReview review = inv.getArgument(0);
@@ -125,7 +128,8 @@ class AlertAndReviewServiceTest {
         reviewService.createReview(
                 6L,
                 new AlertReviewCreateRequest("CAN_XEM_THEM", "Verify cardholder", null),
-                "manager"
+                "checker01",
+                true
         );
         assertNull(alert.getScore().getTxn().getClassLabel());
         assertEquals(Constant.ALERT_STATUS_REVIEWING, alert.getStatus());
@@ -134,7 +138,8 @@ class AlertAndReviewServiceTest {
         reviewService.createReview(
                 6L,
                 new AlertReviewCreateRequest("BINH_THUONG", "Legitimate purchase", null),
-                "manager"
+                "checker01",
+                true
         );
         assertEquals(0, alert.getScore().getTxn().getClassLabel());
         assertEquals(Constant.ALERT_STATUS_CLOSED, alert.getStatus());
@@ -158,7 +163,7 @@ class AlertAndReviewServiceTest {
             return review;
         });
 
-        // Maker submits proposal -> moves to DANG_XEM (awaiting Checker), does NOT close or sync classLabel
+        // Maker submits proposal on MOI -> moves to DANG_XEM (Chờ duyệt), does NOT approve or sync classLabel
         reviewService.createReview(
                 7L,
                 new AlertReviewCreateRequest("GIAN_LAN", "Maker proposes fraud", null),
@@ -169,13 +174,17 @@ class AlertAndReviewServiceTest {
         assertNull(alert.getScore().getTxn().getClassLabel());
         verify(txnRepository, never()).save(any(Txn.class));
 
-        // Maker cannot close alert directly via status update
+        // Maker cannot approve (DA_DONG) or modify alert once in Chờ duyệt (DANG_XEM)
         assertThrows(
                 AccessDeniedException.class,
                 () -> alertService.updateAlertStatus(7L, new AlertStatusUpdateRequest("DA_DONG"), false)
         );
+        assertThrows(
+                AccessDeniedException.class,
+                () -> alertService.updateAlertStatus(7L, new AlertStatusUpdateRequest("MOI"), false)
+        );
 
-        // Checker closes alert via status update -> syncs classLabel from Maker's latest GIAN_LAN review
+        // Checker approves alert in DANG_XEM -> moves to DA_DONG (Duyệt) and syncs classLabel
         AlertReview makerReview = new AlertReview();
         makerReview.setId(101L);
         makerReview.setAlert(alert);
@@ -210,6 +219,85 @@ class AlertAndReviewServiceTest {
                         false
                 )
         );
+    }
+
+    @Test
+    void checkerCannotApproveOrPushNewAlertAndClearsLabelOnReopen() {
+        Alert newAlert = sampleAlert(9L, Constant.ALERT_STATUS_NEW);
+        when(alertRepository.findWithDetailsById(9L)).thenReturn(Optional.of(newAlert));
+        when(alertRepository.findById(9L)).thenReturn(Optional.of(newAlert));
+        when(alertReviewRepository.findByAlertIdOrderByReviewedAtDesc(9L)).thenReturn(List.of());
+        when(alertRepository.save(any(Alert.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // Checker CANNOT approve MOI alert directly
+        assertThrows(
+                AccessDeniedException.class,
+                () -> alertService.updateAlertStatus(9L, new AlertStatusUpdateRequest("DA_DONG"), true)
+        );
+        // Checker CANNOT push MOI -> DANG_XEM on behalf of Maker
+        assertThrows(
+                AccessDeniedException.class,
+                () -> alertService.updateAlertStatus(9L, new AlertStatusUpdateRequest("DANG_XEM"), true)
+        );
+        // Checker CANNOT review/approve MOI alert directly
+        assertThrows(
+                AccessDeniedException.class,
+                () -> reviewService.createReview(
+                        9L,
+                        new AlertReviewCreateRequest("GIAN_LAN", "Direct approve", "DA_DONG"),
+                        "checker01",
+                        true
+                )
+        );
+
+        // Maker pushes MOI -> DANG_XEM (Chờ duyệt)
+        AlertSummaryResponse pending = alertService.updateAlertStatus(
+                9L, new AlertStatusUpdateRequest("DANG_XEM"), false
+        );
+        assertEquals(Constant.ALERT_STATUS_REVIEWING, pending.status());
+
+        // Now Checker approves DANG_XEM -> DA_DONG (Duyệt)
+        AlertSummaryResponse approved = alertService.updateAlertStatus(
+                9L, new AlertStatusUpdateRequest("DA_DONG"), true
+        );
+        assertEquals(Constant.ALERT_STATUS_CLOSED, approved.status());
+
+        // Reopening a closed alert back to DANG_XEM clears synced classLabel
+        newAlert.getScore().getTxn().setClassLabel(1);
+        AlertSummaryResponse reopened = alertService.updateAlertStatus(
+                9L, new AlertStatusUpdateRequest("DANG_XEM"), true
+        );
+        assertEquals(Constant.ALERT_STATUS_REVIEWING, reopened.status());
+        assertNull(newAlert.getScore().getTxn().getClassLabel());
+        verify(txnRepository).save(newAlert.getScore().getTxn());
+    }
+
+    @Test
+    void checkerCanRecordReviewWhileKeepingAlertInPendingApprovalStatus() {
+        Alert alert = sampleAlert(10L, Constant.ALERT_STATUS_REVIEWING);
+        AppUser checker = new AppUser();
+        checker.setId(5L);
+        checker.setUsername("checker01");
+
+        when(alertRepository.findById(10L)).thenReturn(Optional.of(alert));
+        when(appUserRepository.findByUsername("checker01")).thenReturn(Optional.of(checker));
+        when(alertRepository.save(any(Alert.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(alertReviewRepository.save(any(AlertReview.class))).thenAnswer(inv -> {
+            AlertReview review = inv.getArgument(0);
+            review.setId(102L);
+            return review;
+        });
+
+        reviewService.createReview(
+                10L,
+                new AlertReviewCreateRequest("GIAN_LAN", "Đang kiểm tra thêm với ngân hàng phát hành", "DANG_XEM"),
+                "checker01",
+                true
+        );
+
+        assertEquals(Constant.ALERT_STATUS_REVIEWING, alert.getStatus());
+        assertNull(alert.getScore().getTxn().getClassLabel());
+        verify(txnRepository, never()).save(any(Txn.class));
     }
 
     private Alert sampleAlert(Long id, String status) {

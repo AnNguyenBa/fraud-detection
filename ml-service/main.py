@@ -239,16 +239,32 @@ def _require_loaded_model(request: Request, requested_version: str | None = None
             detail=f"Không tìm thấy model version '{requested_version}'.",
         )
 
-    artifact_path = Path(versions[requested_version]["artifact_path"])
+    artifact_path = _validate_artifact_path(versions[requested_version]["artifact_path"])
     try:
         loaded = load_model(artifact_path, version_override=requested_version)
         cache[requested_version] = loaded
         return loaded
     except Exception as exc:
+        logger.exception("Không thể nạp model version '%s'", requested_version)
         raise HTTPException(
             status_code=503,
-            detail=f"Không thể nạp model version '{requested_version}': {exc}",
+            detail=f"Không thể nạp model version '{requested_version}'.",
         ) from exc
+
+
+def _validate_artifact_path(raw_path: str) -> Path:
+    resolved = Path(raw_path).resolve()
+    base_dir = Path(__file__).resolve().parent
+    allowed_roots = (
+        (base_dir / "models").resolve(),
+        (base_dir / "outputs" / "experiments").resolve(),
+    )
+    if not any(resolved == root or root in resolved.parents for root in allowed_roots):
+        raise HTTPException(
+            status_code=400,
+            detail="Đường dẫn artifact của mô hình không nằm trong thư mục hợp lệ.",
+        )
+    return resolved
 
 
 # =========================================================
@@ -380,14 +396,15 @@ def promote_model(request: Request, body: RegistryActionRequest):
     target = body.version.strip()
     try:
         state = registry.promote_version(target, reason=body.reason)
-        artifact_path = Path(state["versions"][target]["artifact_path"])
+        artifact_path = _validate_artifact_path(state["versions"][target]["artifact_path"])
         loaded = load_model(artifact_path, version_override=target)
         request.app.state.model_package = loaded
         request.app.state.model_error = None
         request.app.state.model_cache[target] = loaded
         return state
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        logger.warning("Promote model failed - artifact missing for %s: %s", target, exc)
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy tệp mô hình cho phiên bản '{target}'.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -400,14 +417,15 @@ def rollback_model(request: Request, body: RegistryActionRequest | None = None):
     try:
         state = registry.rollback_version(target_version=target, reason=reason)
         active = state["active_version"]
-        artifact_path = Path(state["versions"][active]["artifact_path"])
+        artifact_path = _validate_artifact_path(state["versions"][active]["artifact_path"])
         loaded = load_model(artifact_path, version_override=active)
         request.app.state.model_package = loaded
         request.app.state.model_error = None
         request.app.state.model_cache[active] = loaded
         return state
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        logger.warning("Rollback model failed - artifact missing for %s: %s", active, exc)
+        raise HTTPException(status_code=404, detail="Không tìm thấy tệp mô hình để khôi phục.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

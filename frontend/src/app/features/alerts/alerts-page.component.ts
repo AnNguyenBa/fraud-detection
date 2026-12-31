@@ -44,6 +44,7 @@ export class AlertsPageComponent implements OnInit, OnDestroy {
   readonly isChecker = signal(false);
   readonly errorMessage = signal('');
   readonly detailError = signal('');
+  readonly statusMessage = signal('');
 
   readonly pageData = signal<PagedResponse<AlertSummary>>({
     items: [],
@@ -61,6 +62,7 @@ export class AlertsPageComponent implements OnInit, OnDestroy {
   readonly pageSize = 15;
 
   reviewVerdict: ReviewVerdict = 'GIAN_LAN';
+  reviewNextStatus: AlertStatus = 'DANG_XEM';
   reviewNote = '';
 
   readonly formatNumber = formatNumber;
@@ -181,14 +183,20 @@ export class AlertsPageComponent implements OnInit, OnDestroy {
       });
   }
 
-  openDetail(id: number): void {
+  openDetail(id: number, preserveStatusMessage = false): void {
     this.detailLoading.set(true);
     this.detailError.set('');
+    if (!preserveStatusMessage) {
+      this.statusMessage.set('');
+    }
     this.alertService
       .getById(id)
       .pipe(finalize(() => this.detailLoading.set(false)))
       .subscribe({
-        next: (detail) => this.selectedDetail.set(detail),
+        next: (detail) => {
+          this.selectedDetail.set(detail);
+          this.syncReviewNextStatusDefault(detail);
+        },
         error: (error: unknown) => this.detailError.set(httpErrorMessage(error))
       });
   }
@@ -196,17 +204,37 @@ export class AlertsPageComponent implements OnInit, OnDestroy {
   closeDetail(): void {
     this.selectedDetail.set(null);
     this.detailError.set('');
+    this.statusMessage.set('');
+  }
+
+  onReviewVerdictChange(): void {
+    if (this.reviewVerdict === 'CAN_XEM_THEM') {
+      this.reviewNextStatus = 'DANG_XEM';
+    }
   }
 
   changeStatus(id: number, status: AlertStatus): void {
     this.saving.set(true);
     this.detailError.set('');
+    this.statusMessage.set('');
     this.alertService
       .updateStatus(id, status)
       .pipe(finalize(() => this.saving.set(false)))
       .subscribe({
-        next: () => {
-          this.openDetail(id);
+        next: (updated) => {
+          this.selectedDetail.update((current) =>
+            current && current.alert.id === id
+              ? { ...current, alert: updated }
+              : current
+          );
+          this.pageData.update((current) => ({
+            ...current,
+            items: current.items.map((item) => (item.id === id ? updated : item))
+          }));
+          this.statusMessage.set(
+            `Đã chuyển trạng thái hồ sơ #${id} sang: ${this.alertStatusLabel(updated.status)}.`
+          );
+          this.openDetail(id, true);
           this.loadAlerts();
         },
         error: (error: unknown) => this.detailError.set(httpErrorMessage(error))
@@ -216,19 +244,37 @@ export class AlertsPageComponent implements OnInit, OnDestroy {
   submitReview(id: number): void {
     this.saving.set(true);
     this.detailError.set('');
+    this.statusMessage.set('');
+    const nextAlertStatus: AlertStatus = this.isChecker()
+      ? (this.reviewVerdict === 'CAN_XEM_THEM' ? 'DANG_XEM' : this.reviewNextStatus)
+      : 'DANG_XEM';
     this.alertService
       .addReview(id, {
         verdict: this.reviewVerdict,
-        note: this.reviewNote.trim()
+        note: this.reviewNote.trim(),
+        nextAlertStatus
       })
       .pipe(finalize(() => this.saving.set(false)))
       .subscribe({
         next: () => {
           this.reviewNote = '';
-          this.openDetail(id);
+          this.statusMessage.set(
+            `Đã lưu biên bản rà soát. Trạng thái hồ sơ #${id}: ${this.alertStatusLabel(nextAlertStatus)}.`
+          );
+          this.openDetail(id, true);
           this.loadAlerts();
         },
         error: (error: unknown) => this.detailError.set(httpErrorMessage(error))
       });
+  }
+
+  private syncReviewNextStatusDefault(detail: AlertDetail): void {
+    if (this.reviewVerdict === 'CAN_XEM_THEM') {
+      this.reviewNextStatus = 'DANG_XEM';
+    } else if (detail.alert.status === 'DANG_XEM') {
+      this.reviewNextStatus = 'DA_DONG';
+    } else {
+      this.reviewNextStatus = 'DANG_XEM';
+    }
   }
 }

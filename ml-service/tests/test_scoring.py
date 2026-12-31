@@ -39,7 +39,7 @@ def test_score_one_transaction(model_package, valid_transaction):
 
     assert 0 <= result["anomaly_score"] <= 100
     assert 0 <= result["fraud_probability"] <= 100
-    assert result["model_version"] == "v1"
+    assert result["model_version"] == model_package["model_version"]
     assert isinstance(result["top_features"], list)
 
 

@@ -93,9 +93,9 @@ export function alertStatusLabel(status: string | null | undefined): string {
     case 'MOI':
       return 'Chưa xử lý';
     case 'DANG_XEM':
-      return 'Đang xử lý';
+      return 'Chờ duyệt';
     case 'DA_DONG':
-      return 'Đã xử lý';
+      return 'Duyệt';
     default:
       return status || '—';
   }

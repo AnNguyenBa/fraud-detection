@@ -151,7 +151,7 @@ public class TransactionService {
         }
 
         Map<Long, Alert> alertsByTxnId = new LinkedHashMap<>();
-        for (Alert alert : alertRepository.findByScoreTxnIdIn(txnIds)) {
+        for (Alert alert : alertRepository.findByScoreTxnIdInOrderByCreatedAtDescIdDesc(txnIds)) {
             alertsByTxnId.putIfAbsent(alert.getScore().getTxn().getId(), alert);
         }
 

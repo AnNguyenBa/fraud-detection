@@ -60,7 +60,8 @@
   <div><span>Tổng hồ sơ cảnh báo:</span><strong>{{ formatInteger(data.totalAlerts) }}</strong></div>
   <div><span>Cảnh báo chưa đóng:</span><strong class="value-danger">{{ formatInteger(data.openAlerts) }}</strong></div>
   <div><span>Chưa xử lý:</span><strong>{{ formatInteger(data.alertsByStatus['MOI'] || 0) }}</strong></div>
-  <div><span>Đang chờ duyệt:</span><strong>{{ formatInteger(data.alertsByStatus['DANG_XEM'] || 0) }}</strong></div>
+  <div><span>Chờ duyệt:</span><strong>{{ formatInteger(data.alertsByStatus['DANG_XEM'] || 0) }}</strong></div>
+  <div><span>Duyệt:</span><strong>{{ formatInteger(data.alertsByStatus['DA_DONG'] || 0) }}</strong></div>
 </section>
 
 <section class="dashboard-grid">

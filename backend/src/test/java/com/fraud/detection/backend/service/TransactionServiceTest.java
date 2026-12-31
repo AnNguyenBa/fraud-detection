@@ -110,7 +110,7 @@ class TransactionServiceTest {
                 .thenReturn(new PageImpl<>(List.of(txn)));
         when(txnScoreRepository.findByTxnIdInOrderByScoredAtDescIdDesc(List.of(11L)))
                 .thenReturn(List.of(score));
-        when(alertRepository.findByScoreTxnIdIn(List.of(11L)))
+        when(alertRepository.findByScoreTxnIdInOrderByCreatedAtDescIdDesc(List.of(11L)))
                 .thenReturn(List.of(alert));
 
         PagedResponse<TransactionSummaryResponse> page = transactionService.listTransactions(

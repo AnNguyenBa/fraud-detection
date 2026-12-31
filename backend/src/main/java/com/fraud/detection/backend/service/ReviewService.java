@@ -80,12 +80,20 @@ public class ReviewService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy cảnh báo với ID: " + alertId));
 
         if (!isChecker) {
-            if (Constant.ALERT_STATUS_CLOSED.equals(alert.getStatus())) {
-                throw new AccessDeniedException("Cảnh báo đã được CHECKER phê duyệt đóng, MAKER không thể chỉnh sửa.");
+            if (!Constant.ALERT_STATUS_NEW.equals(alert.getStatus())) {
+                throw new AccessDeniedException(
+                        "MAKER chỉ được phép xử lý và đẩy duyệt hồ sơ đang ở trạng thái Chưa xử lý."
+                );
             }
             if (request.nextAlertStatus() != null
                     && Constant.ALERT_STATUS_CLOSED.equalsIgnoreCase(request.nextAlertStatus().trim())) {
-                throw new AccessDeniedException("Chỉ CHECKER mới có quyền phê duyệt đóng cảnh báo.");
+                throw new AccessDeniedException("MAKER không có quyền duyệt hồ sơ. Chỉ CHECKER mới có quyền duyệt.");
+            }
+        } else {
+            if (Constant.ALERT_STATUS_NEW.equals(alert.getStatus())) {
+                throw new AccessDeniedException(
+                        "CHECKER không có quyền duyệt hồ sơ đang ở trạng thái Chưa xử lý. Hồ sơ cần được MAKER đẩy duyệt trước."
+                );
             }
         }
 
@@ -98,7 +106,7 @@ public class ReviewService {
         alert.setStatus(nextStatus);
         alertRepository.save(alert);
 
-        if (isChecker) {
+        if (isChecker && Constant.ALERT_STATUS_CLOSED.equals(nextStatus)) {
             syncTransactionGroundTruthLabel(alert, verdict);
         }
 

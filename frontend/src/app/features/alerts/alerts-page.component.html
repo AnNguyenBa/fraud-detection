@@ -26,8 +26,8 @@
     <select id="alert-status" class="field-control" [(ngModel)]="statusFilter" (change)="applyFilters()">
       <option value="">Tất cả trạng thái</option>
       <option value="MOI">Chưa xử lý</option>
-      <option value="DANG_XEM">Đang xử lý</option>
-      <option value="DA_DONG">Đã xử lý</option>
+      <option value="DANG_XEM">Chờ duyệt</option>
+      <option value="DA_DONG">Duyệt</option>
     </select>
   </div>
   <div class="filter-group">
@@ -129,6 +129,9 @@
     @if (detailError()) {
     <div class="alert" role="alert">{{ detailError() }}</div>
     }
+    @if (statusMessage()) {
+    <div class="success-banner" role="status">{{ statusMessage() }}</div>
+    }
 
     @if (detailLoading() && !selectedDetail()) {
     <p class="muted">Đang tải hồ sơ cảnh báo…</p>
@@ -169,42 +172,94 @@
         <h3>Chuyển trạng thái hồ sơ</h3>
       </div>
       <div class="panel-body">
-        <div class="status-buttons">
-          <button type="button" class="button button-secondary btn-sm" (click)="changeStatus(detail.alert.id, 'MOI')"
-            [disabled]="saving() || detail.alert.status === 'MOI' || (!isChecker() && detail.alert.status === 'DA_DONG')">Chưa xử lý</button>
-          <button type="button" class="button button-secondary btn-sm" (click)="changeStatus(detail.alert.id, 'DANG_XEM')"
-            [disabled]="saving() || detail.alert.status === 'DANG_XEM' || (!isChecker() && detail.alert.status === 'DA_DONG')">Đang xử lý</button>
-          @if (isChecker()) {
-          <button type="button" class="button button-primary btn-sm" (click)="changeStatus(detail.alert.id, 'DA_DONG')"
-            [disabled]="saving() || detail.alert.status === 'DA_DONG'">Phê duyệt &amp; Đóng</button>
-          }
-        </div>
         @if (!isChecker()) {
-        <p class="muted" style="margin:.6rem 0 0; font-size:.78rem;">
-          Chuyên viên phân tích (Maker) tiếp nhận và chuyển hồ sơ sang <strong>Đang xử lý</strong>. Việc phê duyệt đóng hồ sơ do Người phê duyệt (Checker) thực hiện.
-        </p>
+          @if (detail.alert.status === 'MOI') {
+          <div class="status-buttons">
+            <button type="button" class="button button-primary btn-sm"
+              (click)="changeStatus(detail.alert.id, 'DANG_XEM')"
+              [disabled]="saving()">Đẩy duyệt</button>
+          </div>
+          <p class="muted" style="margin:.6rem 0 0; font-size:.78rem;">
+            Chuyên viên phân tích (Maker) có quyền đẩy duyệt hồ sơ <strong>Chưa xử lý</strong> sang trạng thái <strong>Chờ duyệt</strong>. Việc duyệt hồ sơ do Người phê duyệt (Checker) thực hiện.
+          </p>
+          } @else if (detail.alert.status === 'DANG_XEM') {
+          <div class="notice-bar" style="margin-bottom:0;">
+            Hồ sơ đang ở trạng thái <strong>Chờ duyệt</strong>. Đang chờ Người phê duyệt (Checker) kiểm tra và duyệt.
+          </div>
+          } @else {
+          <div class="notice-bar" style="margin-bottom:0;">
+            Hồ sơ đã ở trạng thái <strong>Duyệt</strong> và không thể chỉnh sửa thêm.
+          </div>
+          }
+        } @else {
+          @if (detail.alert.status === 'MOI') {
+          <div class="notice-bar" style="margin-bottom:0;">
+            Hồ sơ đang ở trạng thái <strong>Chưa xử lý</strong>. Người phê duyệt (Checker) không có quyền duyệt bản ghi chưa xử lý — vui lòng chờ Chuyên viên phân tích (Maker) đẩy duyệt trước.
+          </div>
+          } @else if (detail.alert.status === 'DANG_XEM') {
+          <div class="status-buttons">
+            <button type="button" class="button button-primary btn-sm"
+              (click)="changeStatus(detail.alert.id, 'DA_DONG')"
+              [disabled]="saving()">Duyệt</button>
+            <button type="button" class="button button-secondary btn-sm"
+              (click)="changeStatus(detail.alert.id, 'MOI')"
+              [disabled]="saving()">Trả lại Chưa xử lý</button>
+          </div>
+          <p class="muted" style="margin:.6rem 0 0; font-size:.78rem;">
+            Hồ sơ đang ở trạng thái <strong>Chờ duyệt</strong>. Người phê duyệt (Checker) có thể <strong>Duyệt</strong> hoặc trả lại cho Maker rà soát thêm.
+          </p>
+          } @else {
+          <div class="status-buttons">
+            <button type="button" class="button button-secondary btn-sm"
+              (click)="changeStatus(detail.alert.id, 'DANG_XEM')"
+              [disabled]="saving()">Mở lại (Chờ duyệt)</button>
+          </div>
+          <p class="muted" style="margin:.6rem 0 0; font-size:.78rem;">
+            Hồ sơ đã được <strong>Duyệt</strong>. Bạn có thể mở lại về trạng thái <strong>Chờ duyệt</strong> nếu cần điều chỉnh kết luận.
+          </p>
+          }
         }
       </div>
     </section>
 
     <section class="panel">
       <div class="panel-header">
-        <h3>{{ isChecker() ? 'Phê duyệt &amp; Chốt kết luận cuối cùng' : 'Đề xuất kết luận điều tra' }}</h3>
+        <h3>{{ isChecker() ? 'Phê duyệt &amp; Lưu kết luận' : 'Đề xuất kết luận &amp; Đẩy duyệt' }}</h3>
       </div>
       <div class="panel-body review-form">
-        @if (!isChecker() && detail.alert.status === 'DA_DONG') {
+        @if (!isChecker() && detail.alert.status !== 'MOI') {
         <div class="notice-bar" style="margin-bottom:0;">
-          Hồ sơ này đã được Người phê duyệt (Checker) đóng lại và không thể chỉnh sửa thêm.
+          @if (detail.alert.status === 'DANG_XEM') {
+          Hồ sơ đã được đẩy sang <strong>Chờ duyệt</strong>. Chuyên viên phân tích (Maker) chỉ được thao tác trên hồ sơ <strong>Chưa xử lý</strong>.
+          } @else {
+          Hồ sơ đã được Người phê duyệt (Checker) <strong>Duyệt</strong> và không thể chỉnh sửa thêm.
+          }
+        </div>
+        } @else if (isChecker() && detail.alert.status === 'MOI') {
+        <div class="notice-bar" style="margin-bottom:0;">
+          Người phê duyệt (Checker) chỉ được duyệt các hồ sơ đang ở trạng thái <strong>Chờ duyệt</strong>. Hồ sơ này đang <strong>Chưa xử lý</strong>, cần Maker đẩy duyệt trước.
         </div>
         } @else {
         <div>
           <label class="field-label" for="review-verdict">Kết luận nghiệp vụ</label>
-          <select id="review-verdict" class="field-control" [(ngModel)]="reviewVerdict">
+          <select id="review-verdict" class="field-control" [(ngModel)]="reviewVerdict" (ngModelChange)="onReviewVerdictChange()">
             <option value="GIAN_LAN">Xác nhận gian lận</option>
             <option value="BINH_THUONG">Giao dịch bình thường</option>
             <option value="CAN_XEM_THEM">Cần xác minh thêm</option>
           </select>
         </div>
+
+        @if (isChecker()) {
+        <div>
+          <label class="field-label" for="review-next-status">Trạng thái hồ sơ sau khi lưu</label>
+          <select id="review-next-status" class="field-control" [(ngModel)]="reviewNextStatus"
+            [disabled]="reviewVerdict === 'CAN_XEM_THEM'">
+            <option value="DA_DONG">Duyệt (hoàn tất phê duyệt)</option>
+            <option value="DANG_XEM">Chờ duyệt (giữ lại theo dõi)</option>
+            <option value="MOI">Chưa xử lý (trả lại Maker)</option>
+          </select>
+        </div>
+        }
 
         <div>
           <label class="field-label" for="review-note">Biên bản / Ghi chú xác minh</label>
@@ -214,15 +269,21 @@
 
         <p class="muted" style="margin:0; font-size:.78rem;">
           @if (isChecker()) {
-          Khi phê duyệt <strong>Xác nhận gian lận</strong> hoặc <strong>Giao dịch bình thường</strong>, hồ sơ sẽ được đóng và ghi nhận làm dữ liệu chuẩn để đánh giá độ chính xác của hệ thống.
+            @if (reviewNextStatus === 'DA_DONG' && reviewVerdict !== 'CAN_XEM_THEM') {
+            Hồ sơ sẽ chuyển sang trạng thái <strong>Duyệt</strong> và ghi nhận kết luận làm dữ liệu chuẩn để đánh giá độ chính xác của hệ thống.
+            } @else if (reviewNextStatus === 'MOI') {
+            Hồ sơ sẽ được trả về trạng thái <strong>Chưa xử lý</strong> để Maker bổ sung xác minh.
+            } @else {
+            Hồ sơ sẽ giữ ở trạng thái <strong>Chờ duyệt</strong> để tiếp tục theo dõi.
+            }
           } @else {
-          Khi gửi đề xuất, hồ sơ sẽ giữ ở trạng thái <strong>Đang xử lý</strong> để chờ Người phê duyệt (Checker) kiểm tra và đóng hồ sơ.
+          Khi gửi đề xuất, hồ sơ sẽ tự động chuyển từ <strong>Chưa xử lý</strong> sang <strong>Chờ duyệt</strong> để Checker kiểm tra và duyệt.
           }
         </p>
 
         <button type="button" class="button button-primary" (click)="submitReview(detail.alert.id)"
           [disabled]="saving()">
-          {{ saving() ? 'Đang lưu…' : (isChecker() ? 'Phê duyệt &amp; Lưu kết luận' : 'Gửi đề xuất phê duyệt') }}
+          {{ saving() ? 'Đang lưu…' : (isChecker() ? (reviewNextStatus === 'DA_DONG' && reviewVerdict !== 'CAN_XEM_THEM' ? 'Duyệt & Lưu kết luận' : 'Lưu biên bản') : 'Lưu đề xuất & Đẩy duyệt') }}
         </button>
         }
       </div>

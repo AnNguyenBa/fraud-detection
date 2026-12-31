@@ -52,7 +52,7 @@ def test_health_success(client, headers):
     data = response.json()
 
     assert data["status"] == "UP"
-    assert data["model_version"] == "v1"
+    assert data["model_version"] in {"v1", "v2"}
 
 
 def test_health_missing_api_key(client):

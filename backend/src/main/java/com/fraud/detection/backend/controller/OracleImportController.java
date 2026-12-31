@@ -23,6 +23,9 @@ public class OracleImportController {
     public OracleImportRunResult importPages(
             @RequestParam(defaultValue = "1") int maxPages
     ) {
+        if (maxPages < 1 || maxPages > 100) {
+            throw new IllegalArgumentException("maxPages phải nằm trong khoảng từ 1 đến 100");
+        }
         return runService.runPages(maxPages);
     }
 }

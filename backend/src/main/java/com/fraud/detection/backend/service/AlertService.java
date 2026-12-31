@@ -127,30 +127,66 @@ public class AlertService {
             );
         }
 
-        if (!isChecker && Constant.ALERT_STATUS_CLOSED.equals(normalized)) {
-            throw new AccessDeniedException("Chỉ CHECKER mới có quyền phê duyệt đóng cảnh báo.");
-        }
-
         Alert alert = alertRepository.findWithDetailsById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy cảnh báo với ID: " + id));
 
-        if (!isChecker && Constant.ALERT_STATUS_CLOSED.equals(alert.getStatus())) {
-            throw new AccessDeniedException("Cảnh báo đã đóng, chỉ CHECKER mới có quyền thay đổi hoặc mở lại.");
+        if (!isChecker) {
+            if (Constant.ALERT_STATUS_CLOSED.equals(normalized)) {
+                throw new AccessDeniedException("MAKER không có quyền duyệt hồ sơ. Chỉ CHECKER mới có quyền duyệt.");
+            }
+            if (!Constant.ALERT_STATUS_NEW.equals(alert.getStatus())) {
+                throw new AccessDeniedException(
+                        "MAKER chỉ được phép đẩy duyệt các hồ sơ đang ở trạng thái Chưa xử lý."
+                );
+            }
+            if (!Constant.ALERT_STATUS_REVIEWING.equals(normalized)) {
+                throw new AccessDeniedException(
+                        "MAKER chỉ được phép chuyển hồ sơ Chưa xử lý sang Chờ duyệt."
+                );
+            }
+        } else {
+            if (Constant.ALERT_STATUS_NEW.equals(alert.getStatus())) {
+                throw new AccessDeniedException(
+                        "CHECKER không có quyền duyệt hoặc chuyển trạng thái hồ sơ Chưa xử lý. Hồ sơ cần được MAKER đẩy duyệt trước."
+                );
+            }
+            if (Constant.ALERT_STATUS_CLOSED.equals(normalized)
+                    && !Constant.ALERT_STATUS_REVIEWING.equals(alert.getStatus())) {
+                throw new IllegalStateException(
+                        "Chỉ được phép duyệt các hồ sơ đang ở trạng thái Chờ duyệt."
+                );
+            }
         }
-
-        alert.setStatus(normalized);
-        Alert saved = alertRepository.save(alert);
 
         List<AlertReview> reviews = alertReviewRepository.findByAlertIdOrderByReviewedAtDesc(id);
         AlertReviewResponse latestReview = reviews.isEmpty()
                 ? null
                 : transactionService.toReviewResponse(reviews.get(0));
 
+        boolean reopeningClosedAlert = Constant.ALERT_STATUS_CLOSED.equals(alert.getStatus())
+                && !Constant.ALERT_STATUS_CLOSED.equals(normalized);
+
+        alert.setStatus(normalized);
+        Alert saved = alertRepository.save(alert);
+
         if (isChecker && Constant.ALERT_STATUS_CLOSED.equals(normalized) && latestReview != null) {
             syncLabelFromLatestReview(saved, latestReview.verdict());
+        } else if (isChecker && reopeningClosedAlert) {
+            clearTransactionLabel(saved);
         }
 
         return transactionService.toAlertSummary(saved, latestReview);
+    }
+
+    private void clearTransactionLabel(Alert alert) {
+        if (txnRepository == null || alert.getScore() == null || alert.getScore().getTxn() == null) {
+            return;
+        }
+        Txn txn = alert.getScore().getTxn();
+        if (txn.getClassLabel() != null) {
+            txn.setClassLabel(null);
+            txnRepository.save(txn);
+        }
     }
 
     private void syncLabelFromLatestReview(Alert alert, String verdict) {
